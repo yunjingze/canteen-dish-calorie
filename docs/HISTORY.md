@@ -315,3 +315,15 @@ E:\项目作业\food_project\
 - **重新打包**：scripts/package_demo.ps1 已含四个集成成员与 cn241_22_pre。实跑输出 **327.6 MB / 286 项**（解包约 369.9 MB；最终版已含本轮两节 HISTORY），8 份 best.pt（集成五份 + plate40 + cn116 + cn241_22_pre）+ ensemble_calibration.json + 22 类版 domain_head.json。
 - **回归**：pytest → **125 passed, 1 warning in 7.65 s**；scripts/check_demo_shots.py → **all 11 shots match**；/api/health 实测 cn_classes 21 / ensemble 5 (T=0.63) / domain 0.2868 / cn_temperature 0.7745 / heif true。
 - **产出**：README §5.3 / §5.7.3 / §5.7.9 / §6、HANDOFF 全篇、docs/演示视频分镜.md、本节。提交 **d07c491**（43 个文件：源码、脚本、结果表、文档、论文 40 sigmoids 订正）+ **a3bb31f**（重打包后的 domain_head.json、mixed_plate 表、paper/main.tex）；dist/FoodDemo.zip 327.6 MB 不入库（.gitignore）。
+
+## 21. 第十八轮：论文补训练曲线、门控图按印刷宽度重画、引用整改（2026-12-01）
+
+- **动机**：正文写「预训练让食堂头 +4.4 pt」却只有一张表，读者看不到这条增益是怎么来的；同时上一轮的引用体检发现两处硬伤——references.bib 里的 tan2019efficientnet 对应**不是我们跑过的任何一个 run**（引用它就是虚假引用），而 THOP 算的 MACs 在正文与表 VI caption 里出现了两次却一次都没引。
+- **新增 Figure 1（训练曲线）**：新脚本 scripts/make_cn_training_figure.py 从 results/tables/<tag>.json 的 history 键读 epoch / val_acc / best_epoch（食堂 run 没有 history.csv，数字都在 tracked 的 run table 里），画 2×1 panel。(a) cn241_21 与 cn241_21_pre 的 8 个 epoch：71.8 起步对 81.7，**每一轮都在前面**，差值 9.89 → 5.24（论文写「narrowing from 9.9 to 5.2 points but never closing」）。(b) 三项负结果（strong / bal / focal）与部署版对照：epoch 4 之后全部落进 0.5 pt 的种子噪声里，这正是它们被判为负的原因。图注写「read from the recorded run tables」，因为没有一个点是手填的。
+- **顺手删掉一句错话**：旧稿说预训练「one epoch 后领先 3.5 points」，实测是 9.89，已整句替换。
+- **门控图重画**（解决印出来字太小）：scripts/make_cn_figures.py 的 fig_gate() 把 figsize 从 (6.4, 2.6) 改成 **(3.5, 1.95)**——按 IEEE 单栏实际印刷宽度作图，此后脚本里写的字号就是读者看到的字号，不再靠缩小系数猜。x 标签全部改短（canteen val / test (20 dishes) / unseen (15 dishes) / non-Ch. food / non-food / real (16)），柱上数字 4.6 pt、图例 5.2 pt 两列置顶、y 上限 122 给图例让位。**坑**：`ax.set_yticks(ax.get_yticks(), fontsize=5.2)` 会抛 `ValueError: Incorrect use of keyword argument 'fontsize'`（只有同时给 labels 才能用），必须改 `ax.tick_params(axis="y", labelsize=5.2)`。
+- **引用整改**（results/_chk_cite.py 实测 cited 21 / bib 21 / UNCITED [] / MISSING []）：① 03_related.tex 把「ImageNet 预训练 + 微调」的出处补成 zhou2016food 首次提出、liu2016deepfood 证明它也胜过手工管线；② 06_baseline.tex 的 ResNet-18 / MobileNetV3-Small 加 he2016resnet / howard2019mobilenetv3；③ references.bib **删除 tan2019efficientnet 整条**；④ 新增 thop 条目（Zhu, Ligeng，2018），在 05_method.tex:92 与表 VI 的 caption 各引一次，排版后是参考文献 [19]。
+- **9 页约束又打了一轮**：加完图变 10 页，试过跨双栏 figure*（页 5/6/7 出现大片空洞、仍是 10 页）和只挪图位置（无效）。真正有效的是把已有图缩小：confusion 两张 subfigure 0.44→**0.34\textwidth**、demo_cn.png 0.95→**0.74\columnwidth**、cn_gate 反而放到 `\columnwidth`（图本身变矮）。**关键实验**：cn_training_curves 的宽度 1.0 与 0.96 都是 10 页，**0.92 才是 9 页**——这条约束写进了 HANDOFF，下次别再从 1.0 试起。
+- **数字零漂移**：scripts/make_paper_numbers.py 重跑后 paper/numbers.tex **逐字节未变**，说明这一轮只动了呈现，没有动任何成绩。
+- **回归**：pytest → **125 passed, 1 warning in 11.42s**；paper/main.pdf **9 页 / 2,507,594 B**，各页底部 slack 均 > 24 pt，main.log 无 Undefined reference、无 ≥20 pt 的 Overfull hbox。
+- **提交 22e081c**（11 个文件，+196/−44）：sections 四个、references.bib、main.tex（拼装产物）、两张图与两个画图脚本、docs/复现路径.md 的 `# 34 passed` → `# 125 passed`。

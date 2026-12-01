@@ -1,6 +1,6 @@
 # FoodCLS 食品识别与热量估计 —— 项目交接文档（现状）
 
-> 只放「现在是什么状态 / 怎么跑 / 哪里会踩坑」，目标一屏半读完。历轮实验的完整过程、被否掉的方案、每轮数字全在 [docs/HISTORY.md](docs/HISTORY.md)，考古去那里。最后更新：2026-11-26（第十七轮：A/B 改进落地——五模型集成上线、食堂头拆出米饭改 22 类、域头用新骨干重拟合、逐类阈值错位修复、反馈回流脚本、三项诊断；README §5.3 末尾与 §5.7.9）。
+> 只放「现在是什么状态 / 怎么跑 / 哪里会踩坑」，目标一屏半读完。历轮实验的完整过程、被否掉的方案、每轮数字全在 [docs/HISTORY.md](docs/HISTORY.md)，考古去那里。最后更新：2026-12-01（第十八轮：论文补 Figure 1 训练曲线、门控图按印刷宽度重画、引用补齐，仍 9 页；HISTORY §21）。上一轮 2026-11-26 第十七轮（五模型集成、食堂头改 22 类、域头重拟合、反馈回流）见 README §5.3 末尾与 §5.7.9。
 
 ## 0. 一句话
 
@@ -27,8 +27,8 @@ Windows 上的食品识别 + 热量估算网页应用：FastAPI + PyTorch resnet
 
 - 服务：http://127.0.0.1:8000，后台 job **pwsh-5baf0a9a8c9549fa**（2026-11-26 夜间重启，health 已验），日志 results/_server.log（UTF-8）。health 应显示 checkpoint=resnet18_last_stage_aug_f101n / **ensemble.members 5**（T=0.63） / **cn_classes 21**（20 道菜 + 米饭，桶不计） / cn_threshold 0.4088（域头 ≥0.90 的图 payload 里报 0.36） / **domain.threshold 0.2868** / **cn_temperature 0.7745** / mixed_classes 40 / wide 116 / **heif true**。
 - 分发包：dist/FoodDemo.zip **327.6 MB / 286 项**（2026-11-26 22:49 重打包，解包约 369.9 MB），含 **8 份 best.pt**——集成五份（f101n + aug / nodedup / e24 / seed7）、plate40、cn116、**cn241_22_pre** + ensemble_calibration.json + 22 类版 domain_head.json 与各 run 的 calibration.json；**不含**旧 cn241_21_pre、cn241_21、以及其它被否掉的历史 run。`scripts/start_demo.ps1 -NoEnsemble`（或 `FOODCLS_ENSEMBLE=0`）可退回单模型，此时包只需 f101n 一份。
-- git：最新提交 **a3bb31f**（重打包后的域头 / 餐盘表 / 论文）← **d07c491**（第十七轮把 A/B 改进整体入库：五模型集成、22 类食堂头、域头重拟合、诊断三件、文档）；再往前 4951b81、c65a563、a488747、e4c2e4b（演示分镜 + 分镜数字校验脚本）、9a1965e（论文按食堂主线重写、9 页）、ee8384d（623 张网图外部测试集）。
-- 论文：paper/main.pdf **9 页**（IEEE conference，要求 6–9 页），正文由 paper/sections/ 十个节文件经 paper/_assemble.py 拼成；**旧的 paper/_build_tex.py 已删除**（全文见 git 历史，别再手改 main.tex）。
+- git：最新提交 **22e081c**（论文补 Figure 1 训练曲线 + 门控图重画 + 引用补齐）← **a3bb31f**（重打包后的域头 / 餐盘表 / 论文）← **d07c491**（第十七轮把 A/B 改进整体入库：五模型集成、22 类食堂头、域头重拟合、诊断三件、文档）；再往前 4951b81、c65a563、a488747、e4c2e4b（演示分镜 + 分镜数字校验脚本）、9a1965e（论文按食堂主线重写、9 页）、ee8384d（623 张网图外部测试集）。
+- 论文：paper/main.pdf **9 页**（IEEE conference，要求 6–9 页），正文由 paper/sections/ 十个节文件经 paper/_assemble.py 拼成；**旧的 paper/_build_tex.py 已删除**（全文见 git 历史，别再手改 main.tex）。第十八轮加的 Figure 1（results/figures/cn_training_curves.png，两条 panel 分别是预训练增益与三项负结果）由 scripts/make_cn_training_figure.py 从 results/tables/<tag>.json 的 history 键现读现画；宽度锁死在 0.92\columnwidth，再宽一档就变 10 页。
 - 测试：python -m pytest tests -q → **125 passed**（约 8 s；新增 test_feedback_split.py 11 个用例）。分镜数字另有 scripts/check_demo_shots.py（需服务在跑，11 张 × 4 标签）。
 
 ## 3. 待办（只列还没做的）
@@ -70,7 +70,8 @@ Windows 上的食品识别 + 热量估算网页应用：FastAPI + PyTorch resnet
 - 打包：powershell -File scripts/package_demo.ps1 → dist/FoodDemo.zip（含集成五份权重，约 328 MB）
 - 换标签评测：python scripts/eval_tab_route.py（写 results/tables/tab_route.json，约 50 s）
 - 论文：python scripts/make_paper_numbers.py（刷新 paper/numbers.tex）→ python paper/_assemble.py（拼 main.tex）→ cd paper; pdflatex main && bibtex main && pdflatex main && pdflatex main
-- 论文新图：python scripts/make_cn_figures.py（21 路混淆矩阵 cn21_confusion.png + 门控六集 cn_gate.png）
+- 论文新图：python scripts/make_cn_figures.py（21 路混淆矩阵 cn21_confusion.png + 门控六集 cn_gate.png；cn_gate 按 3.5 in 印刷宽度作图，改字号前先看脚本里的注释）
+- 论文训练曲线：python scripts/make_cn_training_figure.py（data 来自 results/tables/{cn241_21,cn241_21_pre,cn241_21_strong,cn241_21_bal,cn241_21_focal}.json 的 history）
 - 日志：python scripts/fix_log_encoding.py（把 PowerShell 写出的 UTF-16 日志转成 UTF-8）
 - 演示分镜校验：python scripts/check_demo_shots.py（对着 results/tables/demo_shots.json 比 11 张 × 4 标签；漂移 exit 1，--update 覆盖）
 - 演示上传副本：python scripts/prepare_demo_upload.py（data/external/demo_shots → data/external/demo_upload，中文文件名）
@@ -95,5 +96,5 @@ Windows 上的食品识别 + 热量估算网页应用：FastAPI + PyTorch resnet
 
 - paper/：sections/ 十个节文件（00_preamble … 08_conclusion）+ _assemble.py 拼装 + numbers.tex 数字宏 + references.bib；main.tex 是产物。
 - README.md：§5.7.3 食堂 241 类预训练（现行）、§5.7.4 强增广 A/B（否）、§5.7.5 拒识后换标签、§5.7.6 类平衡/focal A/B（否 + 训练管线坑）、§5.7.7 网图筛选工具（ingest_web.py / fetch_web.py）、§5.7.8 20 道菜对外数字（623 张 95.7%）、§5.7.1/§5.7.2 第一版历史、§5.5.1 宽头换主干实验、§5.4.1 食物门控；§6.4 演示视频（3 分钟）。
-- docs/HISTORY.md：历轮完整记录（第一~第十二轮、被否方案、每轮数字）。
+- docs/HISTORY.md：历轮完整记录（已到 §21 第十八轮）（第一~第十二轮、被否方案、每轮数字）。
 - docs/演示视频分镜.md（分镜表 + 口播稿 + 每镜头确切数字 + 录制清单）、docs/复现路径.md、docs/微信小程序上手指南.md、docs/永久公网地址.md、NOTICE（数据许可）。
