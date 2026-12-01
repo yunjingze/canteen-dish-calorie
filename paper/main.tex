@@ -124,8 +124,10 @@ Section \ref{sec:lim} the limitations we consider binding.
 \section{Related Work}
 \subsection{Chinese Food Recognition}
 Food-101 \cite{bossard2014food101} remains the standard Western benchmark, and
-DeepFood \cite{liu2016deepfood} established that ImageNet pre-training plus
-fine-tuning beats hand-crafted pipelines for dietary assessment. Chinese menus
+pre-training followed by fine-tuning has been the recipe of choice for food
+recognition since the first deep food classifiers \cite{zhou2016food}, with
+DeepFood \cite{liu2016deepfood} showing that it also beats hand-crafted
+pipelines for dietary assessment. Chinese menus
 are covered by separate resources: ChineseFoodNet \cite{chen2017chinesefoodnet}
 collected 185\,628 images over 208 categories, and CNFOOD-241 \cite{cnfood241},
 the dataset used here, provides 241 categories with a fine-grained study of
@@ -355,7 +357,7 @@ when the user has one, in which case only the density prior is used.
 We report top-1 and top-5 accuracy, macro-F1 over the twenty-one classes, and
 expected calibration error with fifteen equal-width confidence bins, together
 with parameter count, multiply-accumulate operations at $224\times224$ measured
-with THOP, and single-image latency on the GPU and on the CPU after warm-up. For
+with THOP \cite{thop}, and single-image latency on the GPU and on the CPU after warm-up. For
 the gate we report acceptance rate per evaluation set rather than a single
 accuracy, because a gate that accepts everything and a gate that accepts nothing
 have the same accuracy on a set of unseen dishes.
@@ -386,10 +388,27 @@ kind of intervention (unfreezing one stage) is worth 6.4 points and the largest
 data intervention is worth 1.2. It is also the cheapest: the pre-training stage
 costs 69 minutes once and adds no parameters and no inference cost.
 
+Figure \ref{fig:cntrain} shows the curves behind that number: the pre-trained
+trunk starts nine points higher (81.7 against 71.8) and stays ahead at every
+epoch, the gap narrowing from 9.9 to 5.2 points but never closing. Panel (b)
+plots the interventions of Section \ref{sec:neg}; from epoch four on they
+interleave inside the 0.5-point noise floor, which is what makes them negative.
+
 What pre-training does not fix is the boundary of the catch-all class. The
 twenty-dish rows of the confusion matrix reach \cnDishAcc\% while the catch-all
 bucket is recalled at \cnOtherRecall\%, and the gap between those two numbers is
 the honest measure of how far a menu-only classifier is from a deployed one.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{cn_training_curves.png}
+\caption{Validation top-1 of the canteen head over its \cnEpochs{} epochs, read
+from the recorded run tables. (a) The same recipe from ImageNet weights and from
+the 241-class pre-trained trunk; the gap is present from the first epoch. (b) The
+deployed run against the three interventions reported as negative, which stay
+inside the seed spread.}
+\label{fig:cntrain}
+\end{figure}
 
 \begin{table}[t]
 \centering
@@ -530,6 +549,7 @@ This is the one place where our external set is not representative: it measures
 the menu, not the canteen.
 
 \subsection{Negative Results}
+\label{sec:neg}
 The last four rows of Table \ref{tab:cnmain} are interventions that a reasonable
 practitioner would try, and none of them survives.
 
@@ -583,7 +603,7 @@ photographs that were never canteen food.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.95\columnwidth]{demo_cn.png}
+\includegraphics[width=0.74\columnwidth]{demo_cn.png}
 \caption{The deployed interface on the canteen tab: top-3 dishes with posteriors,
 energy intervals, portion control, and the gate's verdict in the response
 payload.}
@@ -689,8 +709,9 @@ losing 4.6 across domains, so the filter costs nothing and E7 is the configurati
 we report.
 
 \subsection{Architecture and Efficiency}
-Table \ref{tab:complex} reports complexity and latency. ResNet-18 needs
-\paramsFour\,M parameters and \macsFour\,GMACs; MobileNetV3-Small needs
+Table \ref{tab:complex} reports complexity and latency. ResNet-18 \cite{he2016resnet} needs
+\paramsFour\,M parameters and \macsFour\,GMACs; MobileNetV3-Small
+\cite{howard2019mobilenetv3} needs
 \paramsFive\,M and \macsFive\,GMACs, roughly $30\times$ less arithmetic and
 $7\times$ fewer parameters. Latency does not follow the FLOP ratio:
 MobileNetV3-Small takes \latGpuFive\,ms against \latGpuFour\,ms on the GPU and
@@ -705,8 +726,8 @@ service runs on.
 \begin{table}[t]
 \centering
 \caption{Complexity at $224\times224$ input. Params are in millions, MACs in
-GMACs (THOP); latency is the mean of 50 single-image forward passes after 10
-warm-up iterations.}
+GMACs counted with THOP \cite{thop}; latency is the mean of 50 single-image
+forward passes after 10 warm-up iterations.}
 \label{tab:complex}
 \small
 \begin{tabular*}{\columnwidth}{@{}lrrrr@{}}
@@ -739,12 +760,12 @@ fitted per branch, is what the canteen head uses.
 
 \begin{figure*}[t]
 \centering
-\begin{subfigure}{0.44\textwidth}
+\begin{subfigure}{0.34\textwidth}
 \includegraphics[width=\linewidth]{confusion_test.png}
 \caption{In-domain test set}
 \end{subfigure}
 \hfill
-\begin{subfigure}{0.44\textwidth}
+\begin{subfigure}{0.34\textwidth}
 \includegraphics[width=\linewidth]{confusion_canteen.png}
 \caption{Proxy canteen domain}
 \end{subfigure}

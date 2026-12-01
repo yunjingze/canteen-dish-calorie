@@ -97,30 +97,34 @@ def fig_cn_confusion(fname: str = "cn21_confusion.png") -> None:
 def fig_gate(fname: str = "cn_gate.png") -> None:
     d = json.loads((TABLES / "domain_gate_pre.json").read_text("utf-8"))
     order = ["val", "in", "out_cn", "out_ood", "out_other", "real"]
+    # Short labels: the figure is printed 3.5 in wide, so anything longer collides.
     pretty = {
-        "val": "canteen val",
-        "in": "canteen test\n(20 dishes)",
-        "out_cn": "other Chinese\n(15 dishes)",
-        "out_ood": "non-Chinese\nfood",
-        "out_other": "non-food\n/ clutter",
-        "real": "real photos\n(16 dishes)",
+        "val": "canteen\nval",
+        "in": "test\n(20 dishes)",
+        "out_cn": "unseen\n(15 dishes)",
+        "out_ood": "non-Ch.\nfood",
+        "out_other": "non-food",
+        "real": "real\n(16)",
     }
     off = [d["sets"][k]["accept_domain_off"] * 100 for k in order]
     on = [d["sets"][k]["accept_domain_on"] * 100 for k in order]
     x = np.arange(len(order))
-    fig, ax = plt.subplots(figsize=(6.4, 2.6))
+    # Drawn at the width it is printed at (a single IEEE column is 3.5 in), so the
+    # point sizes below are the sizes the reader sees instead of being scaled down.
+    fig, ax = plt.subplots(figsize=(3.5, 1.95))
     ax.bar(x - 0.2, off, 0.38, color="#9db4d8", label="without domain probe")
     ax.bar(x + 0.2, on, 0.38, color="#2f6df6", label="deployed (domain probe on)")
     for i, (a, b) in enumerate(zip(off, on)):
-        ax.text(i - 0.2, a + 1.6, f"{a:.1f}", ha="center", fontsize=6.8)
-        ax.text(i + 0.2, b + 1.6, f"{b:.1f}", ha="center", fontsize=6.8)
+        ax.text(i - 0.2, a + 1.6, f"{a:.0f}", ha="center", fontsize=4.6)
+        ax.text(i + 0.2, b + 1.6, f"{b:.0f}", ha="center", fontsize=4.6)
     ax.axhline(50, color="#b9c0cc", lw=0.8, ls=":")
-    ax.set_xticks(x, [pretty[k] for k in order], fontsize=7.0)
-    ax.set_ylim(0, 104)
-    ax.set_ylabel("Accepted (%)")
-    ax.legend(frameon=False, fontsize=7.2, ncol=2, loc="upper right")
-    ax.set_title(f"Open-set gate at threshold {d['domain_threshold']:.4f}: "
-                 "what the system agrees to name", fontsize=9)
+    ax.set_xticks(x, [pretty[k] for k in order], fontsize=5.2)
+    ax.tick_params(axis="y", labelsize=5.2)
+    ax.set_ylim(0, 122)
+    ax.set_ylabel("Accepted (%)", fontsize=5.6)
+    ax.legend(frameon=False, fontsize=5.2, ncol=2, loc="upper center",
+              bbox_to_anchor=(0.5, 1.02), handlelength=1.2, columnspacing=1.0)
+    ax.set_title(f"Gate at threshold {d['domain_threshold']:.3f}", fontsize=6.6)
     fig.tight_layout()
     fig.savefig(FIG / fname)
     plt.close(fig)

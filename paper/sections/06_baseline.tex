@@ -97,8 +97,9 @@ losing 4.6 across domains, so the filter costs nothing and E7 is the configurati
 we report.
 
 \subsection{Architecture and Efficiency}
-Table \ref{tab:complex} reports complexity and latency. ResNet-18 needs
-\paramsFour\,M parameters and \macsFour\,GMACs; MobileNetV3-Small needs
+Table \ref{tab:complex} reports complexity and latency. ResNet-18 \cite{he2016resnet} needs
+\paramsFour\,M parameters and \macsFour\,GMACs; MobileNetV3-Small
+\cite{howard2019mobilenetv3} needs
 \paramsFive\,M and \macsFive\,GMACs, roughly $30\times$ less arithmetic and
 $7\times$ fewer parameters. Latency does not follow the FLOP ratio:
 MobileNetV3-Small takes \latGpuFive\,ms against \latGpuFour\,ms on the GPU and
@@ -113,8 +114,8 @@ service runs on.
 \begin{table}[t]
 \centering
 \caption{Complexity at $224\times224$ input. Params are in millions, MACs in
-GMACs (THOP); latency is the mean of 50 single-image forward passes after 10
-warm-up iterations.}
+GMACs counted with THOP \cite{thop}; latency is the mean of 50 single-image
+forward passes after 10 warm-up iterations.}
 \label{tab:complex}
 \small
 \begin{tabular*}{\columnwidth}{@{}lrrrr@{}}
@@ -147,12 +148,12 @@ fitted per branch, is what the canteen head uses.
 
 \begin{figure*}[t]
 \centering
-\begin{subfigure}{0.44\textwidth}
+\begin{subfigure}{0.34\textwidth}
 \includegraphics[width=\linewidth]{confusion_test.png}
 \caption{In-domain test set}
 \end{subfigure}
 \hfill
-\begin{subfigure}{0.44\textwidth}
+\begin{subfigure}{0.34\textwidth}
 \includegraphics[width=\linewidth]{confusion_canteen.png}
 \caption{Proxy canteen domain}
 \end{subfigure}

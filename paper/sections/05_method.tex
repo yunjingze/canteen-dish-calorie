@@ -89,7 +89,7 @@ when the user has one, in which case only the density prior is used.
 We report top-1 and top-5 accuracy, macro-F1 over the twenty-one classes, and
 expected calibration error with fifteen equal-width confidence bins, together
 with parameter count, multiply-accumulate operations at $224\times224$ measured
-with THOP, and single-image latency on the GPU and on the CPU after warm-up. For
+with THOP \cite{thop}, and single-image latency on the GPU and on the CPU after warm-up. For
 the gate we report acceptance rate per evaluation set rather than a single
 accuracy, because a gate that accepts everything and a gate that accepts nothing
 have the same accuracy on a set of unseen dishes.

@@ -24,10 +24,27 @@ kind of intervention (unfreezing one stage) is worth 6.4 points and the largest
 data intervention is worth 1.2. It is also the cheapest: the pre-training stage
 costs 69 minutes once and adds no parameters and no inference cost.
 
+Figure \ref{fig:cntrain} shows the curves behind that number: the pre-trained
+trunk starts nine points higher (81.7 against 71.8) and stays ahead at every
+epoch, the gap narrowing from 9.9 to 5.2 points but never closing. Panel (b)
+plots the interventions of Section \ref{sec:neg}; from epoch four on they
+interleave inside the 0.5-point noise floor, which is what makes them negative.
+
 What pre-training does not fix is the boundary of the catch-all class. The
 twenty-dish rows of the confusion matrix reach \cnDishAcc\% while the catch-all
 bucket is recalled at \cnOtherRecall\%, and the gap between those two numbers is
 the honest measure of how far a menu-only classifier is from a deployed one.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{cn_training_curves.png}
+\caption{Validation top-1 of the canteen head over its \cnEpochs{} epochs, read
+from the recorded run tables. (a) The same recipe from ImageNet weights and from
+the 241-class pre-trained trunk; the gap is present from the first epoch. (b) The
+deployed run against the three interventions reported as negative, which stay
+inside the seed spread.}
+\label{fig:cntrain}
+\end{figure}
 
 \begin{table}[t]
 \centering
@@ -168,6 +185,7 @@ This is the one place where our external set is not representative: it measures
 the menu, not the canteen.
 
 \subsection{Negative Results}
+\label{sec:neg}
 The last four rows of Table \ref{tab:cnmain} are interventions that a reasonable
 practitioner would try, and none of them survives.
 
@@ -221,7 +239,7 @@ photographs that were never canteen food.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.95\columnwidth]{demo_cn.png}
+\includegraphics[width=0.74\columnwidth]{demo_cn.png}
 \caption{The deployed interface on the canteen tab: top-3 dishes with posteriors,
 energy intervals, portion control, and the gate's verdict in the response
 payload.}
