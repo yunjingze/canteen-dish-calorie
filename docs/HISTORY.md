@@ -327,3 +327,13 @@ E:\项目作业\food_project\
 - **数字零漂移**：scripts/make_paper_numbers.py 重跑后 paper/numbers.tex **逐字节未变**，说明这一轮只动了呈现，没有动任何成绩。
 - **回归**：pytest → **125 passed, 1 warning in 11.42s**；paper/main.pdf **9 页 / 2,507,594 B**，各页底部 slack 均 > 24 pt，main.log 无 Undefined reference、无 ≥20 pt 的 Overfull hbox。
 - **提交 22e081c**（11 个文件，+196/−44）：sections 四个、references.bib、main.tex（拼装产物）、两张图与两个画图脚本、docs/复现路径.md 的 `# 34 passed` → `# 125 passed`。
+
+## 22. 第十九轮：4 分钟汇报 PPT 三件套（2026-12-09）
+
+- **动机**：课程最终汇报需要 4 分钟 PPT，要求包含实验原理与实验结果；至此项目交付物补齐最后一块（论文、演示视频分镜、代码、数据管线之后）。
+- **产出三件**：docs/4分钟汇报PPT.pptx（10 页 16:9，微软雅黑中文字体，深蓝主色 + 橙强调）、docs/4分钟汇报PPT.pdf（COM 导出 578,533 B）、docs/4分钟汇报口播稿.md（逐页时间预算 12/25/25/30/25/25/30/25/25/18 s，总 4:00）。
+- **构建脚本入库**：scripts/make_report_ppt.py（从 results/_build_ppt.py 加 docstring 落库）。所有数字读 tracked 资产：paper/numbers.tex 宏 + results/figures/*.png；零手填数字。
+- **10 页结构**：S1 封面四统计卡（79.8→81.5% / +4.4pt / 95.7% / 5 组门控）→ S2 任务与三挑战 → S3 数据四层表（CNFOOD-241 153,746 张预训练 / 21 类 18,817 张 / 623 网图 / 392 名菜）→ S4 原理一：两阶段受控训练 + 部署三组件（六视图 / 温度校准 / 五模型集成）→ S5 原理二：门控四信号 + 热量区间公式 → S6 结果一：Food-101 西方基线（66.0 vs 91.8）→ S7 结果二：食堂主线 75.4→79.8 + 负结果（strong 79.9 / bal 77.7 / focal 79.8）→ S8 结果三：门控六评测集（代价 1.2pt 买 −31%/−66%/−28% 域外接受率）→ S9 结果四：外部集 + 部署（95.7% / 88.5% / F1 54.5 / 68 ms / 328 MB）→ S10 总结 + 局限。
+- **口播稿初版太长的教训**：v1 备注 2,071 字 ≈ 7 分钟，远超 4 分钟预算；重写为 943 音节 ≈ 3:47（按 250 字/分），留呼吸与翻页余量。教训：每页时间预算先定、再按预算写字数（预算秒数 × 4.2 字/秒），否则必然超时。
+- **验证链**：① 字体宽度自检 results/_check_ppt.py（PIL msyh.ttc 真实字宽折行估高）→ issues 0；② PowerPoint COM 导出 10 张 PNG + PDF；③ 像素检验 results/_px_check.py（bbox / 顶带色 / 页脚 / 右缘橙条）→ 10 页全过。当前模型无图像输入，靠脚本化像素检验代替目视。
+- **环境坑（本轮新发现）**：read 工具在路径含反斜杠+中文时会把它吃成转义（路径拼错）——用正斜杠 E:/项目作业/... 代替。office_render / read_image 在 glm-5.3 下报 does not declare image input；PowerPoint COM 可用而 LibreOffice 不可用。
