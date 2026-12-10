@@ -337,3 +337,10 @@ E:\项目作业\food_project\
 - **口播稿初版太长的教训**：v1 备注 2,071 字 ≈ 7 分钟，远超 4 分钟预算；重写为 943 音节 ≈ 3:47（按 250 字/分），留呼吸与翻页余量。教训：每页时间预算先定、再按预算写字数（预算秒数 × 4.2 字/秒），否则必然超时。
 - **验证链**：① 字体宽度自检 results/_check_ppt.py（PIL msyh.ttc 真实字宽折行估高）→ issues 0；② PowerPoint COM 导出 10 张 PNG + PDF；③ 像素检验 results/_px_check.py（bbox / 顶带色 / 页脚 / 右缘橙条）→ 10 页全过。当前模型无图像输入，靠脚本化像素检验代替目视。
 - **环境坑（本轮新发现）**：read 工具在路径含反斜杠+中文时会把它吃成转义（路径拼错）——用正斜杠 E:/项目作业/... 代替。office_render / read_image 在 glm-5.3 下报 does not declare image input；PowerPoint COM 可用而 LibreOffice 不可用。
+
+## 23. 第二十轮：按参考答辩 PPT 改进汇报 PPT（2026-12-10)
+
+- **动机**：用户给了一份别人的答辩 PPT（C:\Users\13561\Downloads\校园食堂菜品识别与热量估算答辩.pptx，山东大学同学），要求「根据这个 PPT 改进我的 PPT，但不要太相似」。参考 PPT 是 DINOv2 冻结骨干 + 180 类 + Grounding DINO + Nutrition5k 的技术路线，与我们的 ResNet-18 两阶段 + 门控拒识完全不同，因此**只借呈现手法，不碰任何内容与数字**，天然避免雷同。
+- **三项改进**：① 每页 PPT 备注首行加「讲述用时 N 秒」（12/25/25/30/25/25/30/25/25/18 = 240 s，口播稿重提后预算不变）；② 多数页底部加细字来源脚注（split_counts.json / cn241_21*.json / domain_gate_pre.json / cn_web20.json / cn_external.json / tab_route.json / make_paper_numbers.py）；③ S7 负结果从一句话改成 4 行对照表（更强增广 79.9 / 类平衡 77.7 / focal 79.8 对照 79.8，附 ±0.5 pt 噪声说明）；另外封面加「汇报人：＿＿（提交前请填写）」占位。
+- **验证**：布局自检 results/_check_ppt.py 从 1 处溢出修到 issues 0（S7 两行结语框 0.34→0.44 in、表行 0.34→0.32 in）；PowerPoint COM 重导 10 张 PNG + PDF（598,678 B）；像素检验 results/_px_check.py 10 页全过；人工目视 S1/S3/S5/S7 渲染，脚注与表格位置正确、无遮挡。
+- **口径不变**：10 页、4 分钟节奏、943 音节口播稿、全部数字来自 tracked 资产；PDF 从 578,533 → 598,678 B。

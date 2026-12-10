@@ -5,6 +5,8 @@ Every number is read from the tracked paper assets: paper/numbers.tex macros and
 results/figures/*.png (cn_training_curves, cn_gate, demo_cn, demo_mixed). Speaker
 notes carry the timed script (0:00-4:00, ~950 chars, ~3:50 at 250 chars/min);
 docs/4分钟汇报口播稿.md is regenerated from the notes by results/_extract_notes.py.
+Each slide's bottom footnote cites the tracked table/json its numbers come from;
+notes lead with the per-slide second budget (12/25/25/30/25/25/30/25/25/18 = 240 s).
 Layout is verified by results/_check_ppt.py (PIL text metrics) - rebuild and
 re-run that checker after any content change. Export PNG/PDF via PowerPoint COM:
   $pp = New-Object -ComObject PowerPoint.Application
@@ -105,6 +107,9 @@ def band(slide, kicker, title, num):
 def notes(slide, text):
     slide.notes_slide.notes_text_frame.text = text
 
+def footnote(slide, text):
+    tx(slide, 0.55, 6.84, 10.3, 0.22, [(text, 8.5, False, GRAY)], space_after=0, line_gap=1.0)
+
 def cjk_w(t):
     w = 0.0
     for ch in t:
@@ -138,9 +143,10 @@ for i, (big, lab, sub) in enumerate(stats):
     x = 0.92 + i * 2.98
     c = rect(s, x, 3.62, 2.78, 1.62, fill=LIGHT, line=RGBColor(0xC9,0xD8,0xE6))
     card_text(c, [[(big, 21, True, PRIMARY)], [(lab, 12.5, True, DARK)], [(sub, 10, False, GRAY)]])
+tx(s, 0.92, 6.02, 11.5, 0.4, [('汇报人：＿＿＿＿＿＿（提交前请填写）', 13, False, DARK)])
 tx(s, 0.92, 6.55, 11.5, 0.4, [[('神经网络与深度学习 · 课程大作业汇报', 13, False, DARK),
    (' · 2026 年 12 月 · 约 4 分钟', 13, False, GRAY)]])
-notes(s, '【0:00–0:12】大家好。我汇报食堂菜品识别与热量估算：拍一张餐盘照片，系统返回菜名、置信度和热量区间。原理和结果，四分钟讲完。')
+notes(s, '【12 秒 · 0:00–0:12】大家好。我汇报食堂菜品识别与热量估算：拍一张餐盘照片，系统返回菜名、置信度和热量区间。原理和结果，四分钟讲完。')
 
 # ================= S2 task & challenges =================
 s = new(); band(s, 'PROBLEM', '01 · 任务与挑战', 2)
@@ -164,7 +170,8 @@ for i, (h, b) in enumerate(chals):
     y = 1.55 + i * 1.72
     c = rect(s, 7.15, y, 5.63, 1.52, fill=RGBColor(0xFD,0xF3,0xE7), line=RGBColor(0xE8,0xC9,0x9B))
     card_text(c, [[(h, 15, True, ACCENT)], [(b, 12.5, False, DARK)]])
-notes(s, '【0:12–0:37】任务三步：拍照、识别加拒识、报热量区间。难点在三个边界：开放世界——softmax 总会给出答案，但食堂不止二十一道菜，还会拍到非食物；小数据域——实拍训练只有两万五千张；热量无真值——照片看不出份量。')
+footnote(s, '全部推理在本地单机 FastAPI 服务完成，照片无需上传云端；输入支持 HEIF / 常见格式直读')
+notes(s, '【25 秒 · 0:12–0:37】任务三步：拍照、识别加拒识、报热量区间。难点在三个边界：开放世界——softmax 总会给出答案，但食堂不止二十一道菜，还会拍到非食物；小数据域——实拍训练只有两万五千张；热量无真值——照片看不出份量。')
 
 # ================= S3 data =================
 s = new(); band(s, 'DATA', '02 · 数据与划分', 3)
@@ -191,8 +198,8 @@ for r, row in enumerate(rows):
         p = cell.text_frame.paragraphs[0]
         run = p.add_run(); run.text = val
         set_font(run, size=11.5 if r else 12, bold=(r == 0), color=WHITE if r == 0 else DARK)
-tx(s, 0.55, 1.25 + th + 0.14, tw, 0.75, [[('计数全部来自目录清点并由脚本写入论文', 10.5, False, GRAY)],
-   [('（numbers.tex 自动生成，不会漂移）', 10.5, False, GRAY)]])
+tx(s, 0.55, 1.25 + th + 0.14, tw, 0.75, [[('表内「冻结」= 从未参与任何训练 / 阈值拟合 / 调参决策', 10.5, False, GRAY)],
+   [('（两层外部集只做最终评测，不参与早停与任何选择）', 10.5, False, GRAY)]])
 right_cards = [
   ('「其它中餐」桶', '从 175 个剩余类每类取 ≤12 张（2,100 张训练）——让「菜单之外的菜」成为被显式训练的类别，硬错和诚实弃权变成两件可分开计数的事'),
   ('外部集筛查', '剔除拼图 / 水印 / 插图；MD5 精确去重 4 张 + dHash 汉明距离 ≤4 去近似 27 张；再逐张人工复核并改标'),
@@ -204,7 +211,8 @@ for h, b in right_cards:
     c = rect(s, 7.95, y, 4.83, hh, fill=LIGHT2, line=RGBColor(0xC9,0xD8,0xE6))
     card_text(c, [[(h, 13.5, True, PRIMARY)], [(b, 11, False, DARK)]])
     y += hh + 0.22
-notes(s, '【0:37–1:02】数据分四层。预训练用公开的 CNFOOD-241，约十九万张；食堂头是二十道菜加一个「其它中餐」桶——桶从剩余一百七十五类每类取不超过十二张，让菜单之外的菜成为显式训练的类，硬错和弃权分开统计。评测靠两个没见过的外部集：六百二十三张网图，加三百九十二张名菜集。')
+footnote(s, '各层计数由目录清点写入 results/tables/split_counts.json → paper/numbers.tex（重跑不漂移）')
+notes(s, '【25 秒 · 0:37–1:02】数据分四层。预训练用公开的 CNFOOD-241，约十九万张；食堂头是二十道菜加一个「其它中餐」桶——桶从剩余一百七十五类每类取不超过十二张，让菜单之外的菜成为显式训练的类，硬错和弃权分开统计。评测靠两个没见过的外部集：六百二十三张网图，加三百九十二张名菜集。')
 
 # ================= S4 method I =================
 s = new(); band(s, 'METHOD · 1/2', '03 · 实验原理（一）：两阶段受控训练', 4)
@@ -237,7 +245,8 @@ card_text(strip, [
   [('AdamW（wd 5e-4）· head lr 1e-3 / backbone lr 2e-4 · cosine 退火 · batch 64 · label smoothing 0.1 · 混合精度 · 224×224', 11.5, False, GRAY)],
   [('→ 测试集上的 +4.4 pt 只能归因于「见过中文菜」，而不是配方差异', 12.5, True, ACCENT)],
 ], anchor=MSO_ANCHOR.TOP, pad=0.14)
-notes(s, '【1:02–1:32】原理一是两阶段受控训练：先在 241 类、十五万张中文菜上预训练五个 epoch，再换二十一类头微调八个 epoch。两阶段除标签空间和初始化外配方完全相同，所以测试集上四点四个点的增益只能归因于「见过中文菜」。部署侧再叠三件：六视图融合、温度校准、五模型集成。')
+footnote(s, '两阶段 run 表：results/tables/cn241_21.json / cn241_21_pre.json；训练细节见论文 §V-A')
+notes(s, '【30 秒 · 1:02–1:32】原理一是两阶段受控训练：先在 241 类、十五万张中文菜上预训练五个 epoch，再换二十一类头微调八个 epoch。两阶段除标签空间和初始化外配方完全相同，所以测试集上四点四个点的增益只能归因于「见过中文菜」。部署侧再叠三件：六视图融合、温度校准、五模型集成。')
 
 # ================= S5 method II =================
 s = new(); band(s, 'METHOD · 2/2', '04 · 实验原理（二）：开集门控与热量区间', 5)
@@ -253,7 +262,7 @@ for h, b in gate_items:
     c = rect(s, 0.55, y, 6.7, 1.02, fill=LIGHT2, line=RGBColor(0xC9,0xD8,0xE6))
     card_text(c, [[(h, 13, True, PRIMARY), ('　', 13, False, DARK)], [(b, 11, False, DARK)]])
     y += 1.16
-rule = rect(s, 0.55, 6.26, 6.7, 0.72, fill=RGBColor(0xFD,0xF3,0xE7), line=ACCENT, lw=1.2)
+rule = rect(s, 0.55, 6.16, 6.7, 0.64, fill=RGBColor(0xFD,0xF3,0xE7), line=ACCENT, lw=1.2)
 card_text(rule, [[('判决：五个条件全部通过才回答', 12.5, True, ACCENT)],
   [('top-1 过阈 ∧ 域探针过阈 ∧ 否决未触发 ∧ catch-all 低 ∧ 辅助门通过', 10.5, False, DARK)]])
 tx(s, 7.55, 1.08, 5.25, 0.4, [('热量区间：先验 × 份量，不装精确', 15, True, PRIMARY)])
@@ -267,13 +276,14 @@ for h, b, hh in en_cards:
     c = rect(s, 7.55, y, 5.25, hh, fill=LIGHT2, line=RGBColor(0xC9,0xD8,0xE6))
     card_text(c, [[(h, 13, True, PRIMARY), ('　', 13, False, DARK), (b, 12, False, DARK)]])
     y += hh + 0.16
-decl = rect(s, 7.55, 5.18, 5.25, 1.8, fill=RGBColor(0xE8,0xF0,0xF7), line=PRIMARY, lw=1.2)
+decl = rect(s, 7.55, 5.06, 5.25, 1.74, fill=RGBColor(0xE8,0xF0,0xF7), line=PRIMARY, lw=1.2)
 card_text(decl, [
   [('诚实声明', 13, True, PRIMARY)],
   [('k_c 与 m_c 是人群平均值，不是对这张照片的测量；', 11.5, False, DARK)],
   [('界面上明示这一点，输出永远是区间而非点值。', 11.5, False, DARK)],
 ])
-notes(s, '【1:32–1:57】原理二是让系统知道何时不该答。门控四个信号：域探针、宽头否决、「其它中餐」桶后验、非食物门；五条全过才回答，阈值只在验证集上拟合。热量用千卡密度乘典型份量得点估计，再按置信度放宽成区间，界面明示是人群均值而非对这张照片的测量。')
+footnote(s, '门控阈值在验证集拟合（results/tables/domain_gate_pre.json）；热量先验 = 公共食物成分表 kcal/100 g × 典型份量')
+notes(s, '【25 秒 · 1:32–1:57】原理二是让系统知道何时不该答。门控四个信号：域探针、宽头否决、「其它中餐」桶后验、非食物门；五条全过才回答，阈值只在验证集上拟合。热量用千卡密度乘典型份量得点估计，再按置信度放宽成区间，界面明示是人群均值而非对这张照片的测量。')
 
 # ================= S6 results I (western baseline) =================
 s = new(); band(s, 'RESULTS · 1/3', '05 · 结果（一）Food-101 基线：迁移值多少', 6)
@@ -312,10 +322,11 @@ for h, b, fill, lc in r_cards:
     c = rect(s, 8.15, y, 4.63, 1.38, fill=fill, line=RGBColor(0xC9,0xD8,0xE6))
     card_text(c, [[(h, 17, True, lc)], [(b, 11.5, False, DARK)]])
     y += 1.56
-strip = rect(s, 8.15, 5.96, 4.63, 1.0, fill=RGBColor(0xE8,0xF0,0xF7), line=PRIMARY, lw=1.0)
+strip = rect(s, 8.15, 5.84, 4.63, 0.92, fill=RGBColor(0xE8,0xF0,0xF7), line=PRIMARY, lw=1.0)
 card_text(strip, [[('这条分支的价值：', 12, True, PRIMARY)],
   [('噪声地板、校准流程、复杂度度量全部在这里建立，随后平移到食堂主线', 10.5, False, DARK)]])
-notes(s, '【1:57–2:22】结果一，西方基线回答「迁移值多少」：同预算下从头训练只有百分之六十六，微调到九十一点八，差二十四个点；四种子波动小于一个点。温度校准把 ECE 从零点一一五压到零点零二。注意一百张实拍只有七十一——域偏移真实存在。')
+footnote(s, '四种子与基线 run 记录入库（results/runs/）；ECE / 温度校准见 calibration.json')
+notes(s, '【25 秒 · 1:57–2:22】结果一，西方基线回答「迁移值多少」：同预算下从头训练只有百分之六十六，微调到九十一点八，差二十四个点；四种子波动小于一个点。温度校准把 ECE 从零点一一五压到零点零二。注意一百张实拍只有七十一——域偏移真实存在。')
 
 # ================= S7 results II (canteen main) =================
 s = new(); band(s, 'RESULTS · 2/3', '06 · 结果（二）：预训练增益与三项负结果', 7)
@@ -330,12 +341,32 @@ curve = rect(s, 0.55, 2.95, 6.1, 1.62, fill=LIGHT2, line=RGBColor(0xC9,0xD8,0xE6
 card_text(curve, [[('曲线讲了什么', 13.5, True, PRIMARY)],
   [('第 1 个 epoch：81.7 对 71.8，领先 9.9 pt；第 8 个 epoch 仍领先 5.2 pt', 11.5, False, DARK)],
   [('—— 增益从头到尾都在，收窄但从不闭合；六视图融合再 +1.6 → 81.5 / top-5 98.1', 11.5, False, DARK)]])
-neg = rect(s, 0.55, 4.75, 6.1, 2.21, fill=RGBColor(0xFD,0xF3,0xE7), line=ACCENT, lw=1.4)
-card_text(neg, [[('三项干预全部为负结果（诚实报告）', 13.5, True, ACCENT)],
-  [('强增广 79.9 · 类平衡 77.7 · focal 79.8（对照 79.8）', 12.5, True, DARK)],
-  [('epoch 4 之后全部落进 ±0.5 pt 的种子噪声里', 11.5, False, DARK)],
-  [('→ 误差不在优化器，而在类内方差与桶的边界 —— 这决定了后面的功夫花在门控而不是炼丹', 11.5, False, DARK)]])
-notes(s, '【2:22–2:52】结果二是食堂主线。七十五点四到七十九点八，加四点四个点。曲线更说明问题：预训练模型从第一个 epoch 就领先九点九个点，八个 epoch 后仍领先五点二——增益不消失也不闭合。三项干预全是负结果：强增广、类平衡、focal 落在种子噪声内，说明误差不在优化而在桶的边界，后续功夫因此花在门控上。')
+tx(s, 0.55, 4.75, 6.1, 0.32, [('三项干预全部为负结果（诚实报告）', 13.5, True, ACCENT)])
+n_rows = [
+  ('干预（同一配方重跑）', '测试 top-1', '对照差'),
+  ('更强增广', '79.9', '+0.1'),
+  ('类平衡采样', '77.7', '−2.1'),
+  ('focal loss', '79.8', '±0.0'),
+]
+gt2 = s.shapes.add_table(4, 3, Inches(0.55), Inches(5.12), Inches(6.1), Inches(1.28)).table
+for i, wdt in enumerate([2.7, 1.7, 1.7]):
+    gt2.columns[i].width = Inches(wdt)
+for r, row in enumerate(n_rows):
+    gt2.rows[r].height = Inches(0.32)
+    for c, val in enumerate(row):
+        cell = gt2.cell(r, c)
+        cell.fill.solid()
+        cell.fill.fore_color.rgb = PRIMARY if r == 0 else (WHITE if r % 2 else RGBColor(0xFD,0xF3,0xE7))
+        cell.margin_left = Inches(0.08); cell.margin_right = Inches(0.04)
+        cell.margin_top = Inches(0.01); cell.margin_bottom = Inches(0.01)
+        cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+        p = cell.text_frame.paragraphs[0]
+        run = p.add_run(); run.text = val
+        set_font(run, size=11, bold=(r == 0), color=WHITE if r == 0 else DARK)
+tx(s, 0.55, 6.40, 6.1, 0.44, [[('epoch 4 之后全部落进 ±0.5 pt 的种子噪声 → 误差不在优化器，而在类内方差', 10.5, False, DARK)],
+  [('与桶的边界 —— 这决定了后面的功夫花在门控而不是炼丹', 10.5, False, DARK)]], space_after=0, line_gap=1.04)
+footnote(s, '曲线与干预对照读自入库 run 表 history 键：cn241_21 / _pre / _strong / _bal / _focal.json')
+notes(s, '【30 秒 · 2:22–2:52】结果二是食堂主线。七十五点四到七十九点八，加四点四个点。曲线更说明问题：预训练模型从第一个 epoch 就领先九点九个点，八个 epoch 后仍领先五点二——增益不消失也不闭合。三项干预全是负结果：强增广、类平衡、focal 落在种子噪声内，说明误差不在优化而在桶的边界，后续功夫因此花在门控上。')
 
 # ================= S8 results III (gate) =================
 s = new(); band(s, 'RESULTS · 3/3', '07 · 结果（三）：开集门控的覆盖与拒识', 8)
@@ -366,11 +397,12 @@ for r, row in enumerate(g_rows):
         run = p.add_run(); run.text = val
         col = WHITE if r == 0 else (GREEN if c == 2 and r >= 3 else DARK)
         set_font(run, size=11.5 if r else 12, bold=(r == 0), color=col)
-strip = rect(s, 0.55, 5.82, 12.23, 1.14, fill=RGBColor(0xE8,0xF0,0xF7), line=PRIMARY, lw=1.2)
+strip = rect(s, 0.55, 5.70, 12.23, 1.04, fill=RGBColor(0xE8,0xF0,0xF7), line=PRIMARY, lw=1.2)
 card_text(strip, [[('代价与收益放在同一张表里：', 13, True, PRIMARY)],
   [('域内覆盖只损失 1.2 pt（90.3 对 91.5），换来未见中餐 −31%、非食物 −66%、实拍 −28% 的接受率；', 11.5, False, DARK)],
   [('阈值 0.352 在验证集拟合，从不在测试集上调 —— 拒识是明码标价买来的', 11.5, False, DARK)]])
-notes(s, '【2:52–3:17】门控结果看六个评测集。域内覆盖只损失一点二个点，换来未见中餐接受率从二十三点三压到十六点一、非食物从十五点一压到五点二。花一点二的覆盖，买三到六成的域外压制；阈值只在验证集拟合——拒识是明码标价买来的。')
+footnote(s, '六组接受率与阈值 0.352 读自 results/tables/domain_gate_pre.json（仅验证集拟合）')
+notes(s, '【25 秒 · 2:52–3:17】门控结果看六个评测集。域内覆盖只损失一点二个点，换来未见中餐接受率从二十三点三压到十六点一、非食物从十五点一压到五点二。花一点二的覆盖，买三到六成的域外压制；阈值只在验证集拟合——拒识是明码标价买来的。')
 
 # ================= S9 results IV (external + deploy) =================
 s = new(); band(s, 'DEPLOYMENT', '08 · 结果（四）：外部集与部署系统', 9)
@@ -386,10 +418,11 @@ for h, b, fill, lc, hh in ext_cards:
     c = rect(s, 0.55, y, 5.9, hh, fill=fill, line=RGBColor(0xC9,0xD8,0xE6))
     card_text(c, [[(h, 16, True, lc), ('　', 16, False, DARK)], [(b, 11, False, DARK)]])
     y += hh + 0.18
-dep = rect(s, 0.55, 6.06, 5.9, 0.94, fill=RGBColor(0xE8,0xF0,0xF7), line=PRIMARY, lw=1.1)
+dep = rect(s, 0.55, 5.96, 5.9, 0.82, fill=RGBColor(0xE8,0xF0,0xF7), line=PRIMARY, lw=1.1)
 card_text(dep, [[('部署：FastAPI + Web UI · 食堂 tab 68 ms/请求（单模型 tab 34 ms）', 11, False, DARK)],
   [('五模型集成 · 部署头含米饭类（22 类）· HEIF 直读 · 一键打包 328 MB', 11, False, DARK)]])
-notes(s, '【3:17–3:42】外部集：六百二十三张网图，接受率八十四点四，接受之后准确率九十六点八——没见过的分布上不掉点。界面一页给出菜名、热量区间和门控判决，食堂 tab 单次请求六十八毫秒，支持 HEIF 直读。混合餐盘 F1 只有五十四点五，如实保留失败案例。')
+footnote(s, '路由延迟读自 results/tables/tab_route.json（实测均值）；外部集见 cn_web20.json / cn_external.json')
+notes(s, '【25 秒 · 3:17–3:42】外部集：六百二十三张网图，接受率八十四点四，接受之后准确率九十六点八——没见过的分布上不掉点。界面一页给出菜名、热量区间和门控判决，食堂 tab 单次请求六十八毫秒，支持 HEIF 直读。混合餐盘 F1 只有五十四点五，如实保留失败案例。')
 
 # ================= S10 summary =================
 s = new(); band(s, 'SUMMARY', '09 · 总结与展望', 10)
@@ -414,14 +447,15 @@ card_text(rep, [
   [('全部代码 / 数据清单 / 文档入库并推送', 12, False, DARK)],
 ])
 tx(s, 7.55, 4.02, 5.25, 0.4, [('局限与下一步', 16, True, ACCENT)])
-nxt = rect(s, 7.55, 4.50, 5.25, 2.45, fill=RGBColor(0xFD,0xF3,0xE7), line=ACCENT, lw=1.2)
+nxt = rect(s, 7.55, 4.50, 5.25, 2.30, fill=RGBColor(0xFD,0xF3,0xE7), line=ACCENT, lw=1.2)
 card_text(nxt, [
   [('「其它中餐」桶召回仅 68.5% —— 最大单一误差源', 12, False, DARK)],
   [('混合餐盘 F1 54.5 —— 多菜分割仍是短板', 12, False, DARK)],
   [('热量是先验区间，非对照片的测量', 12, False, DARK)],
   [('下一步：份量的视觉估计 · 更强的开集头部', 12, True, ACCENT)],
 ])
-notes(s, '【3:42–4:00】总结四点：受控的两阶段、与准确率同表报告的门控、如实的负结果、区间化的热量。局限是桶召回六十八点五、混合餐盘 F1 五十四点五、份量靠先验。汇报完毕，谢谢。')
+footnote(s, '全部数字可由 python scripts/make_paper_numbers.py 一键重算；125 项自动化测试通过')
+notes(s, '【18 秒 · 3:42–4:00】总结四点：受控的两阶段、与准确率同表报告的门控、如实的负结果、区间化的热量。局限是桶召回六十八点五、混合餐盘 F1 五十四点五、份量靠先验。汇报完毕，谢谢。')
 
 prs.save(OUT)
 print('saved', OUT, os.path.getsize(OUT), 'bytes', len(prs.slides.__iter__.__self__._sldIdLst), 'slides')

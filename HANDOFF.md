@@ -1,6 +1,6 @@
 # FoodCLS 食品识别与热量估计 —— 项目交接文档（现状）
 
-> 只放「现在是什么状态 / 怎么跑 / 哪里会踩坑」，目标一屏半读完。历轮实验的完整过程、被否掉的方案、每轮数字全在 [docs/HISTORY.md](docs/HISTORY.md)，考古去那里。最后更新：2026-12-09（第十九轮：4 分钟汇报 PPT + 口播稿 + 构建脚本入库；HISTORY §22）。上一轮 2026-12-01 第十八轮（论文补 Figure 1 训练曲线、门控图重画、引用补齐）见 HISTORY §21。
+> 只放「现在是什么状态 / 怎么跑 / 哪里会踩坑」，目标一屏半读完。历轮实验的完整过程、被否掉的方案、每轮数字全在 [docs/HISTORY.md](docs/HISTORY.md)，考古去那里。最后更新：2026-12-10（第二十轮：按参考答辩 PPT 改进汇报 PPT——页脚来源注 + 讲述秒数 + 负结果对照表，保留自己的数字与技术路线；HISTORY §23）。上一轮 2026-12-09 第十九轮（4 分钟汇报 PPT + 口播稿 + 构建脚本入库）见 HISTORY §22。
 
 ## 0. 一句话
 
@@ -27,7 +27,7 @@ Windows 上的食品识别 + 热量估算网页应用：FastAPI + PyTorch resnet
 
 - 服务：http://127.0.0.1:8000，后台 job **pwsh-5baf0a9a8c9549fa**（2026-11-26 夜间重启，health 已验），日志 results/_server.log（UTF-8）。health 应显示 checkpoint=resnet18_last_stage_aug_f101n / **ensemble.members 5**（T=0.63） / **cn_classes 21**（20 道菜 + 米饭，桶不计） / cn_threshold 0.4088（域头 ≥0.90 的图 payload 里报 0.36） / **domain.threshold 0.2868** / **cn_temperature 0.7745** / mixed_classes 40 / wide 116 / **heif true**。
 - 分发包：dist/FoodDemo.zip **327.6 MB / 286 项**（2026-11-26 22:49 重打包，解包约 369.9 MB），含 **8 份 best.pt**——集成五份（f101n + aug / nodedup / e24 / seed7）、plate40、cn116、**cn241_22_pre** + ensemble_calibration.json + 22 类版 domain_head.json 与各 run 的 calibration.json；**不含**旧 cn241_21_pre、cn241_21、以及其它被否掉的历史 run。`scripts/start_demo.ps1 -NoEnsemble`（或 `FOODCLS_ENSEMBLE=0`）可退回单模型，此时包只需 f101n 一份。
-- git：最新提交见 `git log --oneline -1`（第十九轮：4 分钟汇报 PPT 三件套入库）← **ccbad33**（第十八轮文档）← **22e081c**（论文补 Figure 1 训练曲线 + 门控图重画 + 引用补齐）← **a3bb31f**（重打包后的域头 / 餐盘表 / 论文）← **d07c491**（第十七轮把 A/B 改进整体入库：五模型集成、22 类食堂头、域头重拟合、诊断三件、文档）；再往前 4951b81、c65a563、a488747、e4c2e4b（演示分镜 + 分镜数字校验脚本）、9a1965e（论文按食堂主线重写、9 页）、ee8384d（623 张网图外部测试集）。
+- git：最新提交见 `git log --oneline -1`（第二十轮：按参考答辩 PPT 改进汇报 PPT）← **001433c**（第十九轮：4 分钟汇报 PPT 三件套入库）← **ccbad33**（第十八轮文档）← **22e081c**（论文补 Figure 1 训练曲线 + 门控图重画 + 引用补齐）← **a3bb31f**（重打包后的域头 / 餐盘表 / 论文）← **d07c491**（第十七轮把 A/B 改进整体入库：五模型集成、22 类食堂头、域头重拟合、诊断三件、文档）；再往前 4951b81、c65a563、a488747、e4c2e4b（演示分镜 + 分镜数字校验脚本）、9a1965e（论文按食堂主线重写、9 页）、ee8384d（623 张网图外部测试集）。
 - 论文：paper/main.pdf **9 页**（IEEE conference，要求 6–9 页），正文由 paper/sections/ 十个节文件经 paper/_assemble.py 拼成；**旧的 paper/_build_tex.py 已删除**（全文见 git 历史，别再手改 main.tex）。第十八轮加的 Figure 1（results/figures/cn_training_curves.png，两条 panel 分别是预训练增益与三项负结果）由 scripts/make_cn_training_figure.py 从 results/tables/<tag>.json 的 history 键现读现画；宽度锁死在 0.92\columnwidth，再宽一档就变 10 页。
 - 测试：python -m pytest tests -q → **125 passed**（约 8 s；新增 test_feedback_split.py 11 个用例）。分镜数字另有 scripts/check_demo_shots.py（需服务在跑，11 张 × 4 标签）。
 
@@ -97,5 +97,5 @@ Windows 上的食品识别 + 热量估算网页应用：FastAPI + PyTorch resnet
 
 - paper/：sections/ 十个节文件（00_preamble … 08_conclusion）+ _assemble.py 拼装 + numbers.tex 数字宏 + references.bib；main.tex 是产物。
 - README.md：§5.7.3 食堂 241 类预训练（现行）、§5.7.4 强增广 A/B（否）、§5.7.5 拒识后换标签、§5.7.6 类平衡/focal A/B（否 + 训练管线坑）、§5.7.7 网图筛选工具（ingest_web.py / fetch_web.py）、§5.7.8 20 道菜对外数字（623 张 95.7%）、§5.7.1/§5.7.2 第一版历史、§5.5.1 宽头换主干实验、§5.4.1 食物门控；§6.4 演示视频（3 分钟）。
-- docs/HISTORY.md：历轮完整记录（已到 §22 第十九轮）（第一~第十二轮、被否方案、每轮数字）。
+- docs/HISTORY.md：历轮完整记录（已到 §23 第二十轮）（第一~第十二轮、被否方案、每轮数字）。
 - docs/演示视频分镜.md（分镜表 + 口播稿 + 每镜头确切数字 + 录制清单）、docs/复现路径.md、docs/微信小程序上手指南.md、docs/永久公网地址.md、NOTICE（数据许可）。
