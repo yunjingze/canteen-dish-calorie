@@ -19,6 +19,10 @@ Four modes, four destinations, because each head has its own label space:
              ones are dropped from that image's label set
 
 A row whose classes do not fit its mode is skipped and counted, not guessed at.
+
+Tray corrections are counted under "tray_needs_crop" instead of "unknown_mode":
+a per-cell label is only usable for the canteen head once the cell has been cut
+out of the photo, and the CSV carries dish names, not cell coordinates.
 """
 from __future__ import annotations
 
@@ -62,6 +66,11 @@ def plan(rows, root=None):
     for row in rows:
         mode = (row.get("mode") or "single").strip() or "single"
         stats["rows"] += 1
+        if mode == "tray":
+            # One row per tray, but the label is per compartment; without the
+            # cell box the photo cannot be filed under a single-dish class.
+            stats["tray_needs_crop"] += 1
+            continue
         if mode not in MODES:
             stats["unknown_mode"] += 1
             continue
@@ -134,7 +143,8 @@ def main(argv=None):
     print(f"rows {stats['rows']} usable {stats['used']} "
           f"(mixed {by_mode['mixed']}, cn {by_mode['cn']}, "
           f"single {by_mode['single']}, wide {by_mode['wide']})")
-    SKIP_KEYS = ("unknown_mode", "missing_image", "bad_class", "no_positive", "not_single_dish")
+    SKIP_KEYS = ("unknown_mode", "missing_image", "bad_class", "no_positive",
+                 "not_single_dish", "tray_needs_crop")
     NOTE_KEYS = ("weak_positive", "mixed_with_strike_out")
     skipped = {k: stats[k] for k in SKIP_KEYS if stats[k]}
     notes = {k: stats[k] for k in NOTE_KEYS if stats[k]}

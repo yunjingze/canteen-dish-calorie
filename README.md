@@ -107,7 +107,7 @@ python -m venv .venv
 
 预训练权重默认缓存到 `food_project/.torch`（由 `src/foodcls/__init__.py` 设置 `TORCH_HOME`），无需写入用户目录。
 
-单元测试用标准库 `unittest`，不需要 pytest，也不需要数据集（21 个用例，约 1 秒）：
+单元测试用标准库 `unittest`，不需要 pytest，也不需要数据集（123 个用例，约 3 秒；pytest 收 141 个）：
 
 ```powershell
 cd "E:\项目作业\food_project"

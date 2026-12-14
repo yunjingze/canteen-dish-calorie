@@ -78,6 +78,17 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(out["single"], [])
         self.assertEqual(stats["missing_image"], 1)
 
+    def test_tray_row_is_counted_as_needing_a_crop_not_as_bad_mode(self):
+        # A tray correction names one dish per compartment, but the CSV has no
+        # cell box, so it cannot be filed under a single-dish class yet.  Count
+        # it, do not silently drop it as an unknown mode.
+        out, stats = plan([row("a.jpg", corrected="rice;tomato_egg", mode="tray")],
+                          self.dir)
+        self.assertEqual(out["cn"], [])
+        self.assertEqual(stats["tray_needs_crop"], 1)
+        self.assertEqual(stats["unknown_mode"], 0)
+        self.assertEqual(stats["used"], 0)
+
     def test_two_dishes_in_a_single_mode_row_is_skipped(self):
         _, stats = plan([row("a.jpg", corrected="pizza;sushi")], self.dir)
         self.assertEqual(stats["not_single_dish"], 1)
