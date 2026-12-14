@@ -421,3 +421,12 @@ E:\项目作业\food_project\
 - **文档**：`docs/现场演示步骤.md` §1.1（新窗口标题、自动开浏览器、已在跑直接开、150 秒失败提示）、§5 翻车表、§7 清单第一条同步。
 - **验证**：`cmd /c 启动网页演示.cmd` 两分支实测——已运行分支 exit 0 并打开浏览器；杀掉原 job 后冷启动分支成功，health `{"ok":true,...}`，新服务 pid 25888（`E:\项目作业\.venv\Scripts\python.exe -m foodcls.app`），msedge 收到打开请求；`python -m pytest tests -q` → **159 passed, 1 warning in 10.71s**。
 - **提交**：fc1c5df（`启动网页演示.cmd` + `docs/现场演示步骤.md`），已 push；本记录与 HANDOFF 为后续文档提交。
+
+## 31. 第二十八轮：混合餐盘区域复核修复（2026-12-14）
+
+- **起因**：用户反馈两张真实拼盘误判——图一明显是薯条混合鸡翅却只报食堂糖醋排骨 49.8%，图二明显是牛排+薯条却只报牛排 100%。用截图紧裁复现：图一整帧只有 sweet_sour_ribs .543，单菜区域 top 是 fries .994 / chicken_wings .565；图二整帧有 steak .996 / grilled_salmon .686 / french_fries .516，但 2×2 四格合并把结果换成 rice .858 + waffles .839 + steak .967。
+- **改动**：`src/foodcls/mixed.py` 新增 `REGION_BAR=0.55`、`REGION_KEEP=0.90`、`REGION_WEAK_BASE=0.65` 与 `refine_with_region_parts`（区域候选去重后至少 2 类，且至少一类与当前结果重合或当前结果只有 1 样且 prob<0.65 才接管；区域票≥0.90 的当前样保留，最多 4 样）；`src/foodcls/app.py` 新增 `infer_mixed_regions`（单菜五模型集成对整图+上/下/左/右半图各取 top-1≥0.55，按类取 max）并接入 `mixed_payload`、`/api/mixed/predict_sample` 与 `/api/mixed/predict`，响应新增 `region_merge` 与对应 note；四格合并与 `/api/tray/predict` 未改。
+- **测试**：`tests/test_mixed_plate.py` 新增 `RegionRefinementTest` 6 个用例；`python -m pytest tests -q` → **165 passed, 1 warning in 6.64 s**（results/_pytest_region_final.log）。
+- **验证**：17 张示例盘平均 F1 base .590 / merged .694 / refined .708，整盘正确 2 / 5 / 6；8 张真实托盘（41 类管线）P/R/F1 0.364/0.400/0.381 → 0.455/0.500/0.476（空盘 005/007 仍有误报）；截图紧裁图一 fries .994 + wings .565、图二 fries .968 + steak .932；用户反馈原图 20261214-220113 / 20261214-221142 均返回 fries+steak（.974/.957 与 .991/.934）；重启服务（pid 3948，health ok / mixed 41 / cn 21）后复测图一 1.04 s、图二 0.36 s，real_tray 0.31 s 仍是 rice .988 / farmhouse_pork .671 / tomato_egg .97。
+- **演示基线**：`scripts/check_demo_shots.py --update` 只有 10_mixed_burger_fries 漂移（汉堡 .887→.995、plate_kcal 1520→1040），更新后 11 shots match；docs/现场演示步骤.md 与 docs/演示视频分镜.md 的 10 号镜头改为成功案例（汉堡 99.5 + 薯条 74.4 = 770–1040 kcal / 300 g），README §5.3 补区域复核规则与真实盘数字。
+- **提交**：1af59a6（7 files +216/−18，push origin/main）。
