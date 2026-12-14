@@ -1,6 +1,6 @@
 # FoodCLS 食品识别与热量估计 —— 项目交接文档（现状）
 
-> 只放「现在是什么状态 / 怎么跑 / 哪里会踩坑」，目标一屏半读完。历轮实验的完整过程、被否掉的方案、每轮数字全在 [docs/HISTORY.md](docs/HISTORY.md)，考古去那里。最后更新：2026-12-14（第二十六轮：页面恢复 Top-3 菜品与热量区间 + 论文同步 41 类混合头/清单外守门/22 路食堂头/五模型集成；HISTORY §29）。上一轮第二十五轮（清单外守门）见 HISTORY §28。
+> 只放「现在是什么状态 / 怎么跑 / 哪里会踩坑」，目标一屏半读完。历轮实验的完整过程、被否掉的方案、每轮数字全在 [docs/HISTORY.md](docs/HISTORY.md)，考古去那里。最后更新：2026-12-14（第二十七轮：`启动网页演示.cmd` 一键启动服务并自动打开浏览器；HISTORY §30）。上一轮第二十六轮（页面恢复 Top-3 与论文同步）见 HISTORY §29；第二十五轮（清单外守门）见 HISTORY §28。
 
 ## 0. 一句话
 
@@ -28,9 +28,9 @@ Windows 上的食品识别 + 热量估算网页应用：FastAPI + PyTorch resnet
 
 ## 2. 服务与分发包
 
-- 服务：http://127.0.0.1:8000，后台 job **pwsh-b49f5f52d5484a43**（2026-12-14 21:30 重启，health 已验：mixed_classes 41 / mixed_canteen_classes 21 / mixed_threshold 0.4 / tray_classes 41），日志 results/_demo8000g.log。health 应显示 checkpoint=resnet18_last_stage_aug_f101n / **ensemble.members 5**（T=0.63） / **cn_classes 21**（20 道菜 + 米饭，桶不计） / cn_threshold 0.4088（域头 ≥0.90 的图 payload 里报 0.36） / **domain.threshold 0.2868** / **cn_temperature 0.7745** / mixed_classes 41 / mixed_canteen_classes 21 / wide 116 / **heif true** / **tray_enabled true / tray_classes 41 / tray_min_prob 0.3 / tray_other_floor 0.35**。
+- 服务：http://127.0.0.1:8000，由 `启动网页演示.cmd` 一键冷启动（新窗口标题 `FoodDemo Server (keep this window open)`，就绪后自动开浏览器；当前进程 pid 25888；原后台 job pwsh-b49f5f52d5484a43 已结束）。health 应显示 checkpoint=resnet18_last_stage_aug_f101n / **ensemble.members 5**（T=0.63） / **cn_classes 21**（20 道菜 + 米饭，桶不计） / cn_threshold 0.4088（域头 ≥0.90 的图 payload 里报 0.36） / **domain.threshold 0.2868** / **cn_temperature 0.7745** / mixed_classes 41 / mixed_canteen_classes 21 / wide 116 / **heif true** / **tray_enabled true / tray_classes 41 / tray_min_prob 0.3 / tray_other_floor 0.35**。
 - 分发包：dist/FoodDemo.zip **330.1 MB / 292 项**（2026-12-14 21:10 重打包，解包约 355.4 MB），含 **8 份 best.pt**——集成五份（f101n + aug / nodedup / e24 / seed7）、**plate41_tray2**（41 类）、cn116、**cn241_22_pre** + ensemble_calibration.json + 22 类版 domain_head.json 与各 run 的 calibration.json + **五套示例图**（含 `data/splits/tray/real_tray_4cells.jpg` 与 `data/splits/mixed` 的 17 张烘焙盘）；**不含**旧 cn241_21_pre、cn241_21、plate40 以及其它被否掉的历史 run。`scripts/start_demo.ps1 -NoEnsemble`（或 `FOODCLS_ENSEMBLE=0`）可退回单模型，此时包只需 f101n 一份。
-- git：最新提交见 `git log --oneline -1`（第二十六轮：Top-3 + 论文同步）← **6ae28f7**（第二十六轮：Top-3 卡片 + 论文同步 + 新表 + 新图）← **57c2a8c**（第二十五轮文档）← **e227984**（第二十五轮：清单外守门代码）← **5ab2139**（第二十四轮：41 类头 + 分格托盘 + 文档）← **ad4981c**（第二十三轮：分格托盘 tray.py + 前端第五个标签 + tray 测试 + README）← **252ed91**（现场演示步骤 + 分镜第 5 节改指向它）← **81bedbe**（8 页口语版，已按用户纠正覆盖）← **815198f**（第二十轮：按参考答辩 PPT 改进汇报 PPT）← **001433c**（第十九轮：4 分钟汇报 PPT 三件套入库）← **ccbad33**（第十八轮文档）← **22e081c**（论文补 Figure 1 训练曲线 + 门控图重画 + 引用补齐）← **a3bb31f**（重打包后的域头 / 餐盘表 / 论文）← **d07c491**（第十七轮把 A/B 改进整体入库：五模型集成、22 类食堂头、域头重拟合、诊断三件、文档）；再往前 4951b81、c65a563、a488747、e4c2e4b（演示分镜 + 分镜数字校验脚本）、9a1965e（论文按食堂主线重写、9 页）、ee8384d（623 张网图外部测试集）。
+- git：最新提交见 `git log --oneline -1`（第二十七轮：一键 cmd 启动器）← **fc1c5df**（第二十七轮：`启动网页演示.cmd` 一键冷启动 + 自动开浏览器；现场演示步骤同步）← **6ae28f7**（第二十六轮：Top-3 卡片 + 论文同步 + 新表 + 新图）← **57c2a8c**（第二十五轮文档）← **e227984**（第二十五轮：清单外守门代码）← **5ab2139**（第二十四轮：41 类头 + 分格托盘 + 文档）← **ad4981c**（第二十三轮：分格托盘 tray.py + 前端第五个标签 + tray 测试 + README）← **252ed91**（现场演示步骤 + 分镜第 5 节改指向它）← **81bedbe**（8 页口语版，已按用户纠正覆盖）← **815198f**（第二十轮：按参考答辩 PPT 改进汇报 PPT）← **001433c**（第十九轮：4 分钟汇报 PPT 三件套入库）← **ccbad33**（第十八轮文档）← **22e081c**（论文补 Figure 1 训练曲线 + 门控图重画 + 引用补齐）← **a3bb31f**（重打包后的域头 / 餐盘表 / 论文）← **d07c491**（第十七轮把 A/B 改进整体入库：五模型集成、22 类食堂头、域头重拟合、诊断三件、文档）；再往前 4951b81、c65a563、a488747、e4c2e4b（演示分镜 + 分镜数字校验脚本）、9a1965e（论文按食堂主线重写、9 页）、ee8384d（623 张网图外部测试集）。
 - 论文：paper/main.pdf **9 页**（IEEE conference，要求 6–9 页），正文由 paper/sections/ 十个节文件经 paper/_assemble.py 拼成；**旧的 paper/_build_tex.py 已删除**（全文见 git 历史，别再手改 main.tex）。第二十六轮论文新增 §VI.F Mixed Plates and Trays（41 类、合并、守门、22 路/集成）并改写 Deployed Interface，demo_cn.png 重拍为三卡界面（图宽 0.60\columnwidth）；Negative Results/Discussion/Conclusion 精简保持 9 页。第十八轮加的 Figure 1（results/figures/cn_training_curves.png，两条 panel 分别是预训练增益与三项负结果）由 scripts/make_cn_training_figure.py 从 results/tables/<tag>.json 的 history 键现读现画；宽度锁死在 0.92\columnwidth，再宽一档就变 10 页。
 - 测试：python -m pytest tests -q → **159 passed, 1 warning**（约 7.4 s；test_mixed_plate.py 的 CellMergeTest 含四格合并与清单外守门两组用例；同一套用例在电池降频时会慢十倍，慢的是机器不是用例）。分镜数字另有 scripts/check_demo_shots.py（需服务在跑，11 张 × 4 标签）。
 
@@ -43,7 +43,7 @@ Windows 上的食品识别 + 热量估算网页应用：FastAPI + PyTorch resnet
 5. **外部测试集**：16chinese 只有糖醋里脊 1 类（392 张 88.5%）；自筛网图 20 道菜已出 **623 张 top-1 95.67%**（README §5.7.8，results/tables/cn_web20.json + web20_manifest.csv 冻结）。这套只报不改；要扩就新开一套（--out data/external/web20_v2），两套都报。**下一步可做**：把网图上暴露的域头误拒（包子/白斩鸡/炒面/可乐鸡翅）在真实托盘数据上复核，别只按网图调阈值。
 6. **小程序部署**：蒸馏 MobileNetV3 + int8（约 45 MB）；服务需要守护进程。
 7. 宽头换 f101n 主干 **已试并否掉**（README §5.5.1），不要再试。
-8. **演示视频 / 现场演示**：现场演示手册 docs/现场演示步骤.md 已完成（第二十二轮）；录屏用的分镜、口播稿、11 张镜头与中文名副本都已就绪（docs/演示视频分镜.md，README §6.4），**剩下就是录屏**——本机没有 ffmpeg，Edge 只能 headless 截图，脚本录不了。录前先跑 scripts/check_demo_shots.py。
+8. **演示视频 / 现场演示**：现场演示手册 docs/现场演示步骤.md 已完成（第二十二轮）；录屏用的分镜、口播稿、11 张镜头与中文名副本都已就绪（docs/演示视频分镜.md，README §6.4），双击 `启动网页演示.cmd` 即可自动起服务并打开浏览器；**剩下就是录屏**——本机没有 ffmpeg，Edge 只能 headless 截图，脚本录不了。录前先跑 scripts/check_demo_shots.py。
 
 ## 4. 关键常量与规则（改前先读 app.py 顶部注释）
 

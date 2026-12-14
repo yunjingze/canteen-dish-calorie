@@ -414,3 +414,10 @@ E:\项目作业\food_project\
 - **数字宏**：`scripts/make_paper_numbers.py` 新增读 cn241_22_pre.json / ensemble_calibration.json / mixed_plate_menu.json / mixed_plate40.json / mixed_merge_guard.json，生成 `\cnTwentyTwo*` `\ens*` `\mix*` `\tray*` `\merge*` `\guard*` 宏；新表 `results/tables/mixed_merge_guard.json`（由 `results/_mk_merge_guard_json.py` 从缓存算）。
 - **图**：`results/figures/demo_cn.png` 用 `scripts/demo_screenshot.ps1 -Mode cn -Sample hot_sour_potato__0000.jpg -Height 1160`（临时端口 8011）重拍为当前三卡界面（99.0% / 0.1% / 0.1%），论文图宽 0.60\columnwidth。
 - **提交**：6ae28f7（Top-3 卡片 + 论文同步 + 新表 + 新图），已 push；本记录与 HANDOFF 为后续文档提交。
+## 30. 第二十七轮：双击 cmd 一键启动演示服务并自动打开浏览器（2026-12-14）
+
+- **需求**：用户要求「请给我完整演示的步骤，让我直接可以通过cmd文件开启」。
+- **改动**：重写 `启动网页演示.cmd`——先 `curl.exe -s http://127.0.0.1:8000/api/health | findstr /C:"\"ok\":true"` 探测，服务已在跑就直接 `start "" http://127.0.0.1:8000` 并退出；端口被别的程序占用则立即报错，不干等；否则 `start "FoodDemo Server (keep this window open)" powershell -NoProfile -ExecutionPolicy Bypass -NoExit -File scripts\start_demo.ps1 -Port 8000` 在新窗口起服务，再轮询 health 最多 150 秒，就绪后自动打开默认浏览器，失败 pause。等待用 `ping` 不用 `timeout`（输入被重定向时 timeout 直接报错）；echo 文案保持纯 ASCII，避免 5.1 控制台编码问题。
+- **文档**：`docs/现场演示步骤.md` §1.1（新窗口标题、自动开浏览器、已在跑直接开、150 秒失败提示）、§5 翻车表、§7 清单第一条同步。
+- **验证**：`cmd /c 启动网页演示.cmd` 两分支实测——已运行分支 exit 0 并打开浏览器；杀掉原 job 后冷启动分支成功，health `{"ok":true,...}`，新服务 pid 25888（`E:\项目作业\.venv\Scripts\python.exe -m foodcls.app`），msedge 收到打开请求；`python -m pytest tests -q` → **159 passed, 1 warning in 10.71s**。
+- **提交**：fc1c5df（`启动网页演示.cmd` + `docs/现场演示步骤.md`），已 push；本记录与 HANDOFF 为后续文档提交。
