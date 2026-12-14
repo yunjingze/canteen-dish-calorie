@@ -71,8 +71,9 @@ $junk = Get-ChildItem (Join-Path $stage "src") -Recurse -Directory |
 if ($junk) { $junk | Remove-Item -Recurse -Force }
 
 # multi-label head for mixed trays (optional: the single-dish tab works without it).
-# Prefer the 40-class western+canteen tray head; fall back to the western-only one.
-$mixedCandidates = @("resnet18_multilabel_plate40", "resnet18_multilabel_aug")
+# Prefer the 41-class western+canteen+rice tray head, then the older 40-class one,
+# and fall back to the western-only head last.
+$mixedCandidates = @("resnet18_multilabel_plate41_tray2", "resnet18_multilabel_plate40", "resnet18_multilabel_aug")
 foreach ($cand in $mixedCandidates) {
     $mixedRun = Join-Path $root "results\runs\$cand"
     if (-not (Test-Path (Join-Path $mixedRun "best.pt"))) { continue }

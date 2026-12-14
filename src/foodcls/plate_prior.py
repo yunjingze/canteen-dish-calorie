@@ -18,7 +18,7 @@ from typing import Dict, List, Sequence
 
 import numpy as np
 
-from .plate_classes import PLATE_CLASS_NAMES
+from .plate_classes import MENU_CLASS_NAMES, PLATE_CLASS_NAMES
 
 #: what a dish is *for* on a tray; the prior is about roles, not identities
 ROLES: Dict[str, str] = {}
@@ -30,7 +30,8 @@ _MAIN_WESTERN = ("steak", "grilled_salmon", "chicken_wings", "sushi",
 _SIDE_WESTERN = ("french_fries", "caesar_salad", "greek_salad")
 _DESSERT_WESTERN = ("donuts", "ice_cream", "chocolate_cake")
 
-_STAPLE_CN = ("fried_noodles", "baozi")
+#: the 41-class head adds rice; it is what a canteen tray is built around
+_STAPLE_CN = ("fried_noodles", "baozi", "rice")
 _MAIN_CN = ("braised_pork", "boiled_pork", "sweet_sour_pork", "farmhouse_pork",
             "pepper_pork", "mu_xi_pork", "spicy_chicken", "braised_chicken",
             "boiled_chicken", "cola_wings", "sweet_sour_ribs")
@@ -133,8 +134,16 @@ def pick_addition(rng: np.random.Generator, class_names: Sequence[str],
 
 
 def default_names(num_classes: int | None = None) -> List[str]:
-    """The plate class list, truncated for the old 20-class western head."""
-    names = list(PLATE_CLASS_NAMES)
+    """The plate class list, truncated for the old 20-class western head.
+
+    Past 40 classes the list is the menu one, which appends rice: a prior that
+    stopped at the 40 western+canteen dishes could never draw the staple a
+    canteen tray is built around.
+    """
+    if num_classes is not None and int(num_classes) > len(PLATE_CLASS_NAMES):
+        names = list(MENU_CLASS_NAMES)
+    else:
+        names = list(PLATE_CLASS_NAMES)
     if num_classes is None or int(num_classes) >= len(names):
         return names
     return names[: int(num_classes)]

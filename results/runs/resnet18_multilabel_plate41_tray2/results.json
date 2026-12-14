@@ -1,0 +1,368 @@
+{
+  "arch": "resnet18",
+  "mode": "last_stage",
+  "classes": "menu",
+  "num_classes": 41,
+  "epochs": 5,
+  "n_train_plates": 24000,
+  "train_pool": 29528,
+  "threshold": 0.4,
+  "class_thresholds": {
+    "fried_rice": 0.42,
+    "dumplings": 0.22,
+    "ramen": 0.59,
+    "sushi": 0.53,
+    "pizza": 0.7,
+    "hamburger": 0.41,
+    "french_fries": 0.43,
+    "hot_dog": 0.4,
+    "caesar_salad": 0.31,
+    "greek_salad": 0.49,
+    "grilled_salmon": 0.29,
+    "steak": 0.54,
+    "spaghetti_bolognese": 0.23,
+    "lasagna": 0.3,
+    "chicken_wings": 0.21,
+    "pancakes": 0.8,
+    "waffles": 0.2,
+    "donuts": 0.24,
+    "ice_cream": 0.21,
+    "chocolate_cake": 0.44,
+    "hot_sour_potato": 0.25,
+    "di_san_xian": 0.77,
+    "hand_torn_cabbage": 0.64,
+    "stir_fried_greens": 0.29,
+    "dry_fried_beans": 0.26,
+    "tomato_egg": 0.59,
+    "steamed_egg": 0.74,
+    "sweet_sour_ribs": 0.2,
+    "cola_wings": 0.82,
+    "boiled_chicken": 0.16,
+    "braised_chicken": 0.18,
+    "spicy_chicken": 0.24,
+    "braised_pork": 0.58,
+    "boiled_pork": 0.7,
+    "sweet_sour_pork": 0.39,
+    "farmhouse_pork": 0.41,
+    "pepper_pork": 0.35,
+    "mu_xi_pork": 0.15,
+    "baozi": 0.68,
+    "fried_noodles": 0.57,
+    "rice": 0.75
+  },
+  "best_epoch": 5,
+  "val_plates": {
+    "threshold": 0.4,
+    "precision": 0.655329738697364,
+    "recall": 0.5499477897666029,
+    "f1": 0.5980317935989782,
+    "exact_match": 0.17333333333333334,
+    "parts_per_plate": 2.0091666666666668,
+    "single_pred_rate": 0.27166666666666667
+  },
+  "val_tuned": {
+    "threshold": 0.4,
+    "precision": 0.7143522833174677,
+    "recall": 0.5335885833621533,
+    "f1": 0.6108786605981134,
+    "exact_match": 0.1775,
+    "parts_per_plate": 1.7883333333333333,
+    "single_pred_rate": 0.3475
+  },
+  "canteen_plates": {
+    "threshold": 0.5,
+    "precision": 0.6448763250871998,
+    "recall": 0.5104895104887965,
+    "f1": 0.5698672906846414,
+    "exact_match": 0.13333333333333333,
+    "parts_per_plate": 1.8866666666666667,
+    "single_pred_rate": 0.3433333333333333
+  },
+  "canteen_tuned": {
+    "threshold": 0.4,
+    "precision": 0.6529516994621594,
+    "recall": 0.5104895104887965,
+    "f1": 0.5729984296478846,
+    "exact_match": 0.12666666666666668,
+    "parts_per_plate": 1.8633333333333333,
+    "single_pred_rate": 0.35333333333333333
+  },
+  "per_cuisine_tuned": {
+    "western": {
+      "precision": 0.6940509915007611,
+      "recall": 0.5097087378637242,
+      "f1": 0.5877648935536387,
+      "exact_match": 0.16666666666666666,
+      "parts_per_plate": 1.765
+    },
+    "canteen": {
+      "precision": 0.7341306347739337,
+      "recall": 0.557651991613866,
+      "f1": 0.633836377586668,
+      "exact_match": 0.18833333333333332,
+      "parts_per_plate": 1.8116666666666668
+    },
+    "real": {
+      "precision": 0.583333333327932,
+      "recall": 0.33510638297694095,
+      "f1": 0.42567567520932253,
+      "exact_match": 0.0125,
+      "parts_per_plate": 1.35
+    }
+  },
+  "test_single": {
+    "top1": 0.8754,
+    "parts_per_photo": 1.1126
+  },
+  "test_single_canteen": {
+    "top1": 0.8243670886075949,
+    "parts_per_photo": 1.0478639240506329
+  },
+  "tray_plates": {
+    "threshold": 0.4,
+    "precision": 0.6997929606620429,
+    "recall": 0.47965941343402096,
+    "f1": 0.5691832720402524,
+    "exact_match": 0.045,
+    "parts_per_plate": 2.415,
+    "single_pred_rate": 0.195
+  },
+  "val_sweep": [
+    {
+      "threshold": 0.1,
+      "precision": 0.39959718026175234,
+      "recall": 0.690567351200595,
+      "f1": 0.5062515943300804,
+      "exact_match": 0.07583333333333334,
+      "parts_per_plate": 4.1375,
+      "single_pred_rate": 0.0525
+    },
+    {
+      "threshold": 0.15,
+      "precision": 0.4684999999998829,
+      "recall": 0.6522798468497556,
+      "f1": 0.5453222750843604,
+      "exact_match": 0.10333333333333333,
+      "parts_per_plate": 3.3333333333333335,
+      "single_pred_rate": 0.08916666666666667
+    },
+    {
+      "threshold": 0.2,
+      "precision": 0.5190817790529357,
+      "recall": 0.6296554124606232,
+      "f1": 0.569046869589386,
+      "exact_match": 0.12666666666666668,
+      "parts_per_plate": 2.904166666666667,
+      "single_pred_rate": 0.12666666666666668
+    },
+    {
+      "threshold": 0.25,
+      "precision": 0.557921910293463,
+      "recall": 0.6018099547509218,
+      "f1": 0.5790354984958336,
+      "exact_match": 0.14666666666666667,
+      "parts_per_plate": 2.5825,
+      "single_pred_rate": 0.16333333333333333
+    },
+    {
+      "threshold": 0.3,
+      "precision": 0.5956691515794833,
+      "recall": 0.5840584754609871,
+      "f1": 0.5898066778829694,
+      "exact_match": 0.16083333333333333,
+      "parts_per_plate": 2.3475,
+      "single_pred_rate": 0.20083333333333334
+    },
+    {
+      "threshold": 0.35,
+      "precision": 0.6262548262545845,
+      "recall": 0.5645666550641961,
+      "f1": 0.5938129228033393,
+      "exact_match": 0.16833333333333333,
+      "parts_per_plate": 2.158333333333333,
+      "single_pred_rate": 0.23916666666666667
+    },
+    {
+      "threshold": 0.4,
+      "precision": 0.655329738697364,
+      "recall": 0.5499477897666029,
+      "f1": 0.5980317935989782,
+      "exact_match": 0.17333333333333334,
+      "parts_per_plate": 2.0091666666666668,
+      "single_pred_rate": 0.27166666666666667
+    },
+    {
+      "threshold": 0.45,
+      "precision": 0.6793041926847996,
+      "recall": 0.5301079011484406,
+      "f1": 0.5955034208172493,
+      "exact_match": 0.165,
+      "parts_per_plate": 1.8683333333333334,
+      "single_pred_rate": 0.31333333333333335
+    },
+    {
+      "threshold": 0.5,
+      "precision": 0.6998590887737436,
+      "recall": 0.5186216498431888,
+      "f1": 0.5957616948326949,
+      "exact_match": 0.16166666666666665,
+      "parts_per_plate": 1.7741666666666667,
+      "single_pred_rate": 0.35083333333333333
+    },
+    {
+      "threshold": 0.55,
+      "precision": 0.7230233714566271,
+      "recall": 0.5060911938738232,
+      "f1": 0.5954135949289268,
+      "exact_match": 0.16166666666666665,
+      "parts_per_plate": 1.6758333333333333,
+      "single_pred_rate": 0.3775
+    },
+    {
+      "threshold": 0.6,
+      "precision": 0.7379201680668394,
+      "recall": 0.48903585102663105,
+      "f1": 0.5882352936379742,
+      "exact_match": 0.15166666666666667,
+      "parts_per_plate": 1.5866666666666667,
+      "single_pred_rate": 0.41333333333333333
+    },
+    {
+      "threshold": 0.65,
+      "precision": 0.7569676700107263,
+      "recall": 0.47267664462218145,
+      "f1": 0.581958431067081,
+      "exact_match": 0.145,
+      "parts_per_plate": 1.495,
+      "single_pred_rate": 0.44083333333333335
+    },
+    {
+      "threshold": 0.7,
+      "precision": 0.7775147928989482,
+      "recall": 0.45736164288184566,
+      "f1": 0.5759368831625464,
+      "exact_match": 0.14416666666666667,
+      "parts_per_plate": 1.4083333333333334,
+      "single_pred_rate": 0.45666666666666667
+    }
+  ],
+  "canteen_sweep": [
+    {
+      "threshold": 0.1,
+      "precision": 0.36234058514601475,
+      "recall": 0.6755244755235308,
+      "f1": 0.4716796870450683,
+      "exact_match": 0.05,
+      "parts_per_plate": 4.443333333333333,
+      "single_pred_rate": 0.03333333333333333
+    },
+    {
+      "threshold": 0.15,
+      "precision": 0.42565055762042225,
+      "recall": 0.6405594405585446,
+      "f1": 0.5114461190060633,
+      "exact_match": 0.07,
+      "parts_per_plate": 3.5866666666666664,
+      "single_pred_rate": 0.07333333333333333
+    },
+    {
+      "threshold": 0.2,
+      "precision": 0.47891891891840116,
+      "recall": 0.619580419579553,
+      "f1": 0.5402439019465637,
+      "exact_match": 0.08,
+      "parts_per_plate": 3.0833333333333335,
+      "single_pred_rate": 0.12333333333333334
+    },
+    {
+      "threshold": 0.25,
+      "precision": 0.5150784077195234,
+      "recall": 0.597202797201962,
+      "f1": 0.5531088077921646,
+      "exact_match": 0.09666666666666666,
+      "parts_per_plate": 2.763333333333333,
+      "single_pred_rate": 0.16333333333333333
+    },
+    {
+      "threshold": 0.3,
+      "precision": 0.5502645502638224,
+      "recall": 0.5818181818173681,
+      "f1": 0.5656016310427874,
+      "exact_match": 0.12333333333333334,
+      "parts_per_plate": 2.52,
+      "single_pred_rate": 0.18333333333333332
+    },
+    {
+      "threshold": 0.35,
+      "precision": 0.5799418604642733,
+      "recall": 0.5580419580411776,
+      "f1": 0.5687811826782767,
+      "exact_match": 0.12,
+      "parts_per_plate": 2.2933333333333334,
+      "single_pred_rate": 0.23666666666666666
+    },
+    {
+      "threshold": 0.4,
+      "precision": 0.5937499999990723,
+      "recall": 0.5314685314677882,
+      "f1": 0.5608856083567925,
+      "exact_match": 0.11,
+      "parts_per_plate": 2.1333333333333333,
+      "single_pred_rate": 0.29
+    },
+    {
+      "threshold": 0.45,
+      "precision": 0.6174055829218105,
+      "recall": 0.5258741258733904,
+      "f1": 0.5679758303180568,
+      "exact_match": 0.13,
+      "parts_per_plate": 2.03,
+      "single_pred_rate": 0.31666666666666665
+    },
+    {
+      "threshold": 0.5,
+      "precision": 0.6448763250871998,
+      "recall": 0.5104895104887965,
+      "f1": 0.5698672906846414,
+      "exact_match": 0.13333333333333333,
+      "parts_per_plate": 1.8866666666666667,
+      "single_pred_rate": 0.3433333333333333
+    },
+    {
+      "threshold": 0.55,
+      "precision": 0.6647509578531327,
+      "recall": 0.48531468531400657,
+      "f1": 0.5610347610310704,
+      "exact_match": 0.13333333333333333,
+      "parts_per_plate": 1.74,
+      "single_pred_rate": 0.4066666666666667
+    },
+    {
+      "threshold": 0.6,
+      "precision": 0.6820925553306195,
+      "recall": 0.474125874125211,
+      "f1": 0.5594059401093125,
+      "exact_match": 0.13,
+      "parts_per_plate": 1.6566666666666667,
+      "single_pred_rate": 0.44333333333333336
+    },
+    {
+      "threshold": 0.65,
+      "precision": 0.7025862068950376,
+      "recall": 0.45594405594341825,
+      "f1": 0.5530110258151926,
+      "exact_match": 0.12666666666666668,
+      "parts_per_plate": 1.5466666666666666,
+      "single_pred_rate": 0.47333333333333333
+    },
+    {
+      "threshold": 0.7,
+      "precision": 0.7142857142840685,
+      "recall": 0.4335664335658272,
+      "f1": 0.539599651400158,
+      "exact_match": 0.11,
+      "parts_per_plate": 1.4466666666666668,
+      "single_pred_rate": 0.5033333333333333
+    }
+  ]
+}

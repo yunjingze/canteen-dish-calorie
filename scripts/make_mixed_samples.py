@@ -5,7 +5,8 @@ test photos blended on one canvas, with a labels.json next to them so the
 interface can show "truth vs. prediction".  Images come from the test split,
 which the multi-label model never trains on.  Ten of the plates are western
 dishes; seven more are canteen trays (plus one rice + Chinese dish mix), so the
-gallery covers both halves of the 40-class head.
+gallery covers both halves of the 41-class head -- the one that also names rice,
+which is what a canteen tray is built around.
 
     python scripts/make_mixed_samples.py
 """
@@ -22,14 +23,12 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from foodcls.classes import CLASS_NAMES                     # noqa: E402
 from foodcls.mixed import MixedPlateDataset, build_composite  # noqa: E402
-from foodcls.plate_classes import (                         # noqa: E402
-    CANTEEN_CLASS_NAMES,
-    PLATE_ZH,
-)
+from foodcls.classes_cn import CN_MENU_NAMES                 # noqa: E402
+from foodcls.plate_classes import MENU_ZH                    # noqa: E402
 
 OUT = ROOT / "data/splits/mixed"
 WEST_TEST = ROOT / "data/splits/test"
-CN_TEST = ROOT / "data/splits/cn241_21/test"
+CN_TEST = ROOT / "data/splits/cn241_22/test"
 SIZE = 384
 
 #: hand-picked plates that read like a canteen tray (the first one is the brief)
@@ -54,18 +53,18 @@ CN_PLATES = [
     ("cn_sweet_sour_pork_cabbage", ["sweet_sour_pork", "hand_torn_cabbage"]),
     ("cn_pepper_pork_egg", ["pepper_pork", "steamed_egg"]),
     ("cn_cola_wings_noodles", ["cola_wings", "fried_noodles"]),
-    ("cn_rice_tomato_egg", ["fried_rice", "tomato_egg"]),
+    ("cn_rice_tomato_egg", ["rice", "tomato_egg"]),
 ]
 
 
 def by_class() -> dict[str, list[Path]]:
-    """Test images per dish, for both halves of the 40-class head."""
+    """Test images per dish, for both halves of the 41-class head."""
     table: dict[str, list[Path]] = {}
     for name in CLASS_NAMES:
         files = sorted((WEST_TEST / name).glob("*.jpg"))
         if files:
             table[name] = files
-    for name in CANTEEN_CLASS_NAMES:
+    for name in CN_MENU_NAMES:
         files = sorted((CN_TEST / name).glob("*.jpg"))
         if files:
             table[name] = files
@@ -74,7 +73,7 @@ def by_class() -> dict[str, list[Path]]:
 
 def cuisine_of(classes) -> str:
     west = [c for c in classes if c in CLASS_NAMES]
-    cn = [c for c in classes if c in CANTEEN_CLASS_NAMES]
+    cn = [c for c in classes if c in CN_MENU_NAMES]
     if west and cn:
         return "mixed"
     return "canteen" if cn else "western"
@@ -100,12 +99,12 @@ def main() -> None:
             {
                 "name": name,
                 "classes": classes,
-                "zh": [PLATE_ZH[c] for c in classes],
+                "zh": [MENU_ZH[c] for c in classes],
                 "cuisine": cuisine_of(classes),
                 "sources": [p.name for p in picks],
             }
         )
-        print(f"{name}: {' + '.join(PLATE_ZH[c] for c in classes)}", flush=True)
+        print(f"{name}: {' + '.join(MENU_ZH[c] for c in classes)}", flush=True)
     (OUT / "labels.json").write_text(
         json.dumps(labels, ensure_ascii=False, indent=2), encoding="utf-8"
     )

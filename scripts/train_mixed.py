@@ -33,6 +33,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from foodcls.classes import CLASS_NAMES                     # noqa: E402
 from foodcls.classes_cn import CN_CLASS_NAMES                # noqa: E402
+from foodcls.classes_cn import CN_MENU_NAMES                 # noqa: E402
 from foodcls.data import SplitDataset, build_transforms      # noqa: E402
 from foodcls.mixed import (                                  # noqa: E402
     MixedPlateDataset,
@@ -42,6 +43,10 @@ from foodcls.mixed import (                                  # noqa: E402
 from foodcls.models import apply_finetune_policy, build_model, freeze_batchnorm  # noqa: E402
 from foodcls.plate_classes import (                          # noqa: E402
     CANTEEN_CLASS_NAMES,
+    MENU_CLASS_NAMES,
+    MENU_KCAL_PER_100G,
+    MENU_PORTION_G,
+    MENU_ZH,
     PLATE_CLASS_NAMES,
     PLATE_KCAL_PER_100G,
     PLATE_PORTION_G,
@@ -54,10 +59,12 @@ from foodcls.utils import pick_device, save_json, set_seed   # noqa: E402
 def parse_args(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--data-root", default=str(ROOT / "data"))
-    p.add_argument("--cn-root", default=str(ROOT / "data/splits/cn241_21"),
-                   help="canteen splits (only read with --classes plate)")
-    p.add_argument("--classes", default="western", choices=["western", "plate"],
-                   help="western: 20 Food-101 dishes; plate: those plus 20 canteen dishes")
+    p.add_argument("--cn-root", default=None,
+                   help="canteen splits; defaults to cn241_21 for --classes plate and to "
+                        "cn241_22 for --classes menu (only the split with rice carries it)")
+    p.add_argument("--classes", default="western", choices=["western", "plate", "menu"],
+                   help="western: 20 Food-101 dishes; plate: those plus the 20 canteen "
+                        "dishes; menu: those plus the canteen menu including rice (41)")
     p.add_argument("--arch", default="resnet18", choices=["resnet18", "mobilenet_v3_small"])
     p.add_argument("--mode", default="last_stage", choices=["frozen", "last_stage", "full"])
     p.add_argument("--epochs", type=int, default=10)
@@ -81,8 +88,33 @@ def parse_args(argv=None):
     return p.parse_args(argv)
 
 
+#: canteen split each class width reads its dishes from: the 40-class head predates
+#: the rice unit, so it reproduces against the 20-dish split it was trained on
+CN_SPLIT = {"plate": "cn241_21", "menu": "cn241_22"}
+
+
 def class_list(kind: str):
+    if kind == "menu":
+        return list(MENU_CLASS_NAMES)
     return list(PLATE_CLASS_NAMES) if kind == "plate" else list(CLASS_NAMES)
+
+
+def cn_class_list(kind: str):
+    """The canteen units of the head: 20 dishes, or the menu with rice."""
+    return list(CN_MENU_NAMES) if kind == "menu" else list(CN_CLASS_NAMES)
+
+
+def cn_root_for(kind: str) -> Path:
+    """Default canteen split for a class width (rice exists only in cn241_22)."""
+    return ROOT / "data/splits" / CN_SPLIT.get(kind, CN_SPLIT["plate"])
+
+
+def names_for_width(n: int):
+    """The class order that has ``n`` output units (20 / 40 / 41)."""
+    for names in (CLASS_NAMES, PLATE_CLASS_NAMES, MENU_CLASS_NAMES):
+        if int(n) == len(names):
+            return list(names)
+    return list(class_list("plate"))
 
 
 @torch.no_grad()
@@ -218,8 +250,11 @@ def targets_for(plates, num_classes):
 
 
 def evaluate_plates(model, plates, device, batch_size=64, class_thresholds=None, num_classes=None):
-    class_names = class_list("plate") if num_classes and num_classes > len(CLASS_NAMES) else CLASS_NAMES
-    loader = make_plate_loader(plates, batch_size=batch_size, workers=2, num_classes=num_classes)
+    class_names = names_for_width(num_classes or len(CLASS_NAMES))
+    # workers=0 for evaluation: the eval set holds PIL images, and pickling those
+    # into a worker is what dies (MemoryError in Image.tobytes) when the box is
+    # already training in another process.  Scoring in-process is fast enough.
+    loader = make_plate_loader(plates, batch_size=batch_size, workers=0, num_classes=num_classes)
     probs = predict_probs(model, loader, device)
     targets = targets_for(plates, len(class_names))
     sweep = [component_metrics(targets, probs, t, class_names=class_names)
@@ -232,7 +267,7 @@ def evaluate_plates(model, plates, device, batch_size=64, class_thresholds=None,
 
 def evaluate_single(model, ds, device, batch_size=128):
     """Top-1 accuracy on ordinary single-dish photos, plus over-splitting rate."""
-    loader = DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=2)
+    loader = DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=0)
     probs = predict_probs(model, loader, device)
     labels = np.array([lab for _, lab in ds.samples])
     top1 = float((probs.argmax(1) == labels).mean())
@@ -271,7 +306,9 @@ def main(argv=None):
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     data_root = Path(args.data_root).resolve()
-    cn_root = Path(args.cn_root).resolve()
+    # the canteen split follows the class width: the 40-class head was trained
+    # against cn241_21 (no rice unit), the 41-class one needs cn241_22
+    cn_root = Path(args.cn_root or (cn_root_for(args.classes))).resolve()
     set_seed(args.seed)
     device = pick_device()
     print(f"device {device} classes {args.classes}", flush=True)
@@ -292,15 +329,16 @@ def main(argv=None):
     canteen_plates = build_eval_set(canteen_src.samples, args.n_canteen, seed=999, num_classes=offset,
                                     prior=args.pairing_prior, prior_names=list(CN_CLASS_NAMES))
     single_c = None
-    if args.classes == "plate":
-        cn_train = SplitDataset(cn_root / "train", CN_CLASS_NAMES, transform=None)
-        cn_val = SplitDataset(cn_root / "val", CN_CLASS_NAMES, transform=None)
-        cn_test = SplitDataset(cn_root / "test", CN_CLASS_NAMES, transform=None)
-        label_map = [offset + i for i in range(len(CN_CLASS_NAMES))]
+    if args.classes in ("plate", "menu"):
+        cn_names = cn_class_list(args.classes)
+        cn_train = SplitDataset(cn_root / "train", cn_names, transform=None)
+        cn_val = SplitDataset(cn_root / "val", cn_names, transform=None)
+        cn_test = SplitDataset(cn_root / "test", cn_names, transform=None)
+        label_map = [offset + i for i in range(len(cn_names))]
         train_samples += [(p, offset + lab) for p, lab in cn_train.samples]
         val_c = build_eval_set(cn_val.samples, args.n_val, seed=4321,
-                               num_classes=len(CN_CLASS_NAMES), label_map=label_map,
-                               prior=args.pairing_prior, prior_names=list(CN_CLASS_NAMES))
+                               num_classes=len(cn_names), label_map=label_map,
+                               prior=args.pairing_prior, prior_names=list(cn_names))
         canteen_real = real_canteen_samples(data_root)
         if canteen_real:
             # canteen_real holds only some of the 20 dishes; map the units that
@@ -324,14 +362,18 @@ def main(argv=None):
         train_samples, args.n_train, transform=build_transforms(True, True),
         seed=args.seed, num_classes=n_classes, prior=args.pairing_prior,
     )
+    # pin_memory=False and prefetch_factor=1: a 64 x 3 x 224 x 224 batch is 38 MB,
+    # and a pinned staging copy plus two prefetched batches per worker is what
+    # exhausted this box's page file (RuntimeError 1455 in _new_shared) mid-epoch.
     train_loader = DataLoader(
         train_ds,
         batch_size=args.batch_size,
         shuffle=True,
         num_workers=args.workers,
-        pin_memory=True,
+        pin_memory=False,
         drop_last=True,
         persistent_workers=args.workers > 0,
+        prefetch_factor=1 if args.workers > 0 else None,
     )
 
     model = build_model(args.arch, n_classes, pretrained=True).to(device)
@@ -470,6 +512,18 @@ def main(argv=None):
         met = component_metrics(targets, probs, thr, class_thresholds=class_thr, class_names=names)
         per_cuisine[tag] = {k: met[k] for k in ("precision", "recall", "f1", "exact_match", "parts_per_plate")}
     single_cn = evaluate_samples(model, test_c_samples, device) if test_c_samples else None
+    tray_met = None
+    if args.classes != "western":
+        # a real tray holds three or four dishes, while the val plates are built
+        # from the 2-3 mix; this set is the one that says whether four survive
+        tray_plates = build_eval_set(cn_val.samples, args.n_val, seed=2024,
+                                     sizes=(3, 4), probs=(0.5, 0.5),
+                                     num_classes=len(cn_names), label_map=label_map,
+                                     prior=args.pairing_prior, prior_names=list(cn_names))
+        _, _, _, tray_probs, tray_targets = evaluate_plates(
+            model, tray_plates, device, num_classes=n_classes)
+        tray_met = component_metrics(tray_targets, tray_probs, thr,
+                                     class_thresholds=class_thr, class_names=names)
     # store the per-class cut-offs in the checkpoint the app loads
     ckpt["class_thresholds"] = class_thr
     ckpt["threshold"] = thr
@@ -492,11 +546,14 @@ def main(argv=None):
         "per_cuisine_tuned": per_cuisine,
         "test_single": single,
         "test_single_canteen": single_cn,
+        "tray_plates": tray_met,
         "val_sweep": val_sweep,
         "canteen_sweep": canteen_sweep,
     }
     save_json(out / "results.json", results)
-    table = ROOT / "results/tables/mixed_plate.json" if args.classes == "plate"         else ROOT / "results/tables/mixed.json"
+    table = {"plate": ROOT / "results/tables/mixed_plate.json",
+             "menu": ROOT / "results/tables/mixed_plate_menu.json"}.get(
+        args.classes, ROOT / "results/tables/mixed.json")
     save_json(table, results)
     print(
         f"val plateF1 {val_best['f1']*100:.2f} (P {val_best['precision']*100:.2f} "
@@ -508,6 +565,10 @@ def main(argv=None):
     for tag, met in per_cuisine.items():
         print(f"  {tag:12s} F1 {met['f1']*100:6.2f} P {met['precision']*100:6.2f} "
               f"R {met['recall']*100:6.2f} exact {met['exact_match']*100:6.2f}", flush=True)
+    if tray_met:
+        print(f"  tray 3-4 dishes F1 {tray_met['f1']*100:6.2f} exact "
+              f"{tray_met['exact_match']*100:6.2f} parts/plate {tray_met['parts_per_plate']:.2f}",
+              flush=True)
     if single_cn:
         print(f"  canteen single top1 {single_cn['top1']*100:.2f} parts/photo {single_cn['parts_per_photo']:.2f}",
               flush=True)

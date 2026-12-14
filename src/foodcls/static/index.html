@@ -761,6 +761,12 @@ async function predictMixedFile(file){
   }
 }
 
+// the server reports its cap; older payloads fall back to the old wording
+function maxPartsText(data){
+  const n = Number(data && data.max_parts);
+  return (n > 0 ? n : 3);
+}
+
 async function predictMixedSample(name){
   lastSource = {kind:"sample", name};
   setStatus("识别中…");
@@ -837,7 +843,8 @@ function renderMixed(data){
       '可能整盘就是一道菜（切到「单菜识别」更合适），也可能是清单外的菜。' +
       '分数低于 10% 的部分一律不显示，免得把噪声当结果。</div>');
     wrap.insertAdjacentHTML("beforeend",
-      '<div class="note">检测规则：每类有各自的阈值（按验证集 F1 校准），且至少 10% 才显示；最多 3 样。' +
+      '<div class="note">检测规则：每类有各自的阈值（按验证集 F1 校准），且至少 10% 才显示；' +
+      '最多 ' + maxPartsText(data) + ' 样。' +
       '</div>');
     mountFeedback(wrap, data, "mixed");
     return;
@@ -854,7 +861,8 @@ function renderMixed(data){
   const minP = Number(data.min_prob != null ? data.min_prob : 0.10);
   wrap.insertAdjacentHTML("beforeend",
     '<div class="note">检测规则：每类按验证集校准各自的阈值（基准 ' + Number(data.threshold).toFixed(2) +
-    '），且得分至少 ' + (minP * 100).toFixed(0) + '% 才显示；最多 3 样。' + data.note + '</div>');
+    '），且得分至少 ' + (minP * 100).toFixed(0) + '% 才显示；最多 ' + maxPartsText(data) + ' 样。' +
+    data.note + '</div>');
   mountFeedback(wrap, data, "mixed");
 }
 

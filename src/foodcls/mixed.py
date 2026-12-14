@@ -21,12 +21,28 @@ from .plate_prior import default_names, pick_addition
 
 PLATE_SIZE = 256
 DETECT_THRESHOLD = 0.5
-MAX_PARTS = 3
+#: a four-cell tray can hold four dishes, so inference must be able to report
+#: four; the old cap of 3 was a property of the two-dish composites, not of trays
+MAX_PARTS = 4
 #: below this score a part is never shown, whatever the per-class threshold is
 MIN_PART_PROB = 0.10
 
-#: share of plates with 1 / 2 / 3 dishes during training
-SINGLE_MIX = (0.35, 0.45, 0.20)
+#: a compartment's own top answer must clear this before the cell reading may
+#: replace the whole-frame one.  Measured over 200 synthetic 3-4 dish trays,
+#: 200 western plates, 200 canteen plates, the 17-photo gallery and 600
+#: single-dish plates with results/_bar_scan3.py: below 0.45 the cells start
+#: inventing western dishes, and above 0.62 the gallery loses answers it had.
+#: A cell must also clear its own per-class cut-off, never a lower one.
+CELL_MERGE_BAR = 0.55
+#: and a whole-frame part is added back to the cell reading only this confident
+CELL_MERGE_BASE = 0.90
+
+#: share of plates with 1 / 2 / 3 / 4 dishes during training
+SINGLE_MIX = (0.25, 0.35, 0.28, 0.12)
+
+#: share of multi-dish canvases drawn as a compartmented tray (饭盒 / 分格餐盘)
+#: instead of a pasted collage; the tray is the layout the demo is judged on
+TRAY_LAYOUT_SHARE = 0.5
 
 
 # --------------------------------------------------------------------------- #
@@ -140,22 +156,159 @@ def _blend(images: Sequence[Image.Image], masks: Sequence[np.ndarray]) -> Image.
     return Image.fromarray(np.clip(acc / np.maximum(wsum, 1e-4), 0, 255).astype(np.uint8))
 
 
+# --------------------------------------------------------------------------- #
+# Compartmented-tray layout (饭盒 / 分格餐盘)
+# --------------------------------------------------------------------------- #
+#: grid shapes a real canteen tray or bento box comes in; 2x2 is the four-cell
+#: plastic tray, 1x3 / 3x1 the long takeaway box, 2x1 / 1x2 a two-cell one
+TRAY_GRIDS = ((2, 2), (1, 3), (3, 1), (2, 1), (1, 2))
+
+
+def _rounded_mask(size: int, margin: float, radius: float) -> np.ndarray:
+    """The tray outline: a rounded rectangle inset by ``margin``."""
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32) + 0.5
+    lo, hi = margin, size - margin
+    inside = (xx > lo) & (xx < hi) & (yy > lo) & (yy < hi)
+    for cx, cy in ((lo + radius, lo + radius), (hi - radius, lo + radius),
+                   (lo + radius, hi - radius), (hi - radius, hi - radius)):
+        far_x = xx < lo + radius if cx < size / 2 else xx > hi - radius
+        far_y = yy < lo + radius if cy < size / 2 else yy > hi - radius
+        outside = ((xx - cx) ** 2 + (yy - cy) ** 2) > radius ** 2
+        inside &= ~(outside & far_x & far_y)
+    return inside.astype(np.float32)
+
+
+def _cell_rects(size: int, rows: int, cols: int, margin: float, rib: float):
+    """Pixel rectangle of every compartment, separated by a ``rib``-wide rib."""
+    inner = size - 2.0 * margin
+    cw = (inner - (cols - 1) * rib) / cols
+    ch = (inner - (rows - 1) * rib) / rows
+    out = []
+    for r in range(rows):
+        for c in range(cols):
+            x0 = margin + c * (cw + rib)
+            y0 = margin + r * (ch + rib)
+            out.append((x0, y0, x0 + cw, y0 + ch))
+    return out
+
+
+def _cover_rect(img: Image.Image, w: int, h: int, rng: np.random.Generator) -> Image.Image:
+    """Scale to cover a w x h rectangle, then crop the overflow at random."""
+    iw, ih = img.size
+    scale = max(w / iw, h / ih) * float(rng.uniform(1.0, 1.12))
+    img = img.resize((max(w, int(round(iw * scale))), max(h, int(round(ih * scale)))),
+                     Image.BICUBIC)
+    iw, ih = img.size
+    left = int(rng.integers(0, max(1, iw - w + 1)))
+    top = int(rng.integers(0, max(1, ih - h + 1)))
+    return img.crop((left, top, left + w, top + h))
+
+
+def compose_tray(
+    images: Sequence[Image.Image],
+    rng: np.random.Generator,
+    size: int = PLATE_SIZE,
+) -> Image.Image:
+    """Draw a compartmented tray and drop one dish into each of its cells.
+
+    This is the layout the demo is judged on and the one the other two never
+    produce: a white plastic box with ribs, a rim, and one dish per
+    compartment.  Every cell gets a dish while the tray has enough cells for
+    them, so the count stays honest -- a pasted collage puts several dishes on
+    one visual blob, which is not what a lunch box looks like.
+    """
+    # a grid must have room for every dish (the label set is the ground truth);
+    # among those big enough, a bigger one leaves some compartments empty, which
+    # is exactly what a half-filled lunch box looks like
+    fits = [g for g in TRAY_GRIDS if g[0] * g[1] >= len(images)] or [TRAY_GRIDS[0]]
+    rows, cols = fits[int(rng.integers(len(fits)))] if len(fits) > 1 and rng.random() < 0.5 \
+        else fits[0]
+    margin = size * float(rng.uniform(0.02, 0.06))
+    rib = size * float(rng.uniform(0.016, 0.034))
+    radius = size * float(rng.uniform(0.04, 0.10))
+    tray = _rounded_mask(size, margin, radius)
+    rects = _cell_rects(size, rows, cols, margin, rib)
+
+    # the surface the tray stands on: darker than the plastic, so the rim reads
+    base = np.array([rng.uniform(40, 110), rng.uniform(35, 100), rng.uniform(30, 95)])
+    canvas = np.zeros((size, size, 3), dtype=np.float32)
+    canvas += base[None, None, :].astype(np.float32)
+    # float32 noise on purpose: the float64 default doubles the transient an
+    # image allocates, and four of these run per plate inside four workers
+    canvas += rng.standard_normal((size, size, 3), dtype=np.float32) * 6.0
+
+    # every dish takes its own compartment; a tray with fewer dishes than cells
+    # keeps the rest as the empty plastic floor, which the model must learn to
+    # leave out of the label set
+    order = list(range(len(rects)))
+    rng.shuffle(order)
+    cells = np.zeros((size, size), dtype=bool)
+    # food does not fill a compartment to the rib: keep a hair of plastic round
+    # every cell, or the tray reads as four pasted rectangles
+    inset = max(1.0, size * float(rng.uniform(0.004, 0.012)))
+    for img, k in zip(images, order):
+        x0, y0, x1, y1 = rects[k]
+        x0, y0, x1, y1 = x0 + inset, y0 + inset, x1 - inset, y1 - inset
+        w, h = int(round(x1 - x0)), int(round(y1 - y0))
+        if w <= 0 or h <= 0:                       # pragma: no cover
+            continue
+        patch = np.asarray(_cover_rect(img.convert("RGB"), w, h, rng), dtype=np.float32)
+        iy, ix = int(round(y0)), int(round(x0))
+        canvas[iy:iy + h, ix:ix + w] = patch
+        cells[iy:iy + h, ix:ix + w] = True
+
+    # the empty compartments are still compartments: draw the rib grid into the
+    # plastic, otherwise a half-filled tray looks like a plain white board
+    grid = np.zeros((size, size), dtype=bool)
+    for x0, y0, x1, y1 in rects:
+        grid[int(round(y0)):int(round(y1)), int(round(x0)):int(round(x1))] = True
+    hollow = np.asarray(
+        Image.fromarray((grid * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(5)),
+        dtype=bool,
+    )
+    rib_shadow = grid & ~hollow & ~cells
+
+    # the dish sits *inside* the rib: a shadow along every cell border
+    inner = np.asarray(
+        Image.fromarray((cells * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(7)),
+        dtype=bool,
+    )
+    edge = cells & ~inner
+    shade = np.ones((size, size, 1), dtype=np.float32)
+    shade[edge] = 0.78
+    canvas = canvas * shade
+
+    # the plastic: rim + ribs + the empty compartment floors
+    plastic = (tray > 0.5) & ~cells
+    grad = np.linspace(1.0, 0.84, size)[:, None, None]
+    tone = np.array([rng.uniform(228, 245), rng.uniform(228, 245), rng.uniform(230, 248)])
+    plas = np.clip(tone[None, None, :] * grad, 0, 255) + \
+        rng.standard_normal((size, size, 3), dtype=np.float32) * 2.0
+    plas[rib_shadow] *= 0.90
+    canvas[plastic] = plas[plastic]
+    return Image.fromarray(np.clip(canvas, 0, 255).astype(np.uint8))
+
 def build_composite(
     images: Sequence[Image.Image],
     rng: np.random.Generator,
     size: int = PLATE_SIZE,
 ) -> Image.Image:
-    """Paste two or three dishes onto one plate-like canvas.
+    """Paste two or more dishes onto one plate-like canvas.
 
-    Two layouts are mixed 45/55 during training: an oblique cut (both parts
-    large, like rice next to a stir fry) and one full-frame dish with smaller
-    blobs on top (like fries with a few wings).  The blob layout is what fixes
-    the "small side dish is dropped" failure mode; the split layout stays so
-    the model keeps working on evenly divided trays.
+    Three layouts share the multi-dish canvases.  The compartmented tray
+    (``TRAY_LAYOUT_SHARE``) is a plastic box with ribs and one dish per cell,
+    which is the layout the demo is actually judged on; the oblique cut keeps
+    both parts large (rice next to a stir fry); the blob layout is what fixes
+    the "small side dish is dropped" failure mode.  Before v2 the tray layout
+    was missing entirely, so the head had never seen a rib and returned a
+    single dish for a four-cell tray.
     """
     if len(images) == 1:
         return _random_cover(images[0].convert("RGB"), size, rng)
-    if rng.random() < 0.45:
+    draw = float(rng.random())
+    if draw < TRAY_LAYOUT_SHARE:
+        return compose_tray(images, rng, size)
+    if draw < TRAY_LAYOUT_SHARE + (1.0 - TRAY_LAYOUT_SHARE) * 0.45:
         masks = [_feather(m, size * 0.055) for m in _split_masks(len(images), rng, size)]
         prepared = [_random_cover(img.convert("RGB"), size, rng) for img in images]
         return _blend(prepared, masks)
@@ -196,7 +349,7 @@ class MixedPlateDataset(_BASE):
         length: int,
         transform=None,
         seed: int = 0,
-        sizes: Sequence[int] = (1, 2, 3),
+        sizes: Sequence[int] = (1, 2, 3, 4),
         probs: Sequence[float] = SINGLE_MIX,
         num_classes: int | None = None,
         prior: bool = False,
@@ -321,6 +474,68 @@ def build_eval_set(
 # --------------------------------------------------------------------------- #
 # Reading the multi-label scores
 # --------------------------------------------------------------------------- #
+
+
+def _check_width(probs, class_names: Sequence[str]) -> None:
+    """The scores must line up with the dish list, or every index is meaningless."""
+    if probs.size != len(class_names):
+        raise ValueError(f"got {probs.size} scores for {len(class_names)} classes")
+
+
+def order_parts(
+    probs,
+    class_names: Sequence[str],
+    threshold: float = DETECT_THRESHOLD,
+    class_thresholds: Dict[str, float] | None = None,
+    max_parts: int = MAX_PARTS,
+    min_prob: float = MIN_PART_PROB,
+) -> List[Tuple[int, float]]:
+    """(class index, score) on the plate, most confident first.
+
+    Pulled out of :func:`detect_parts` because the tray merge below needs the
+    same ordering and the same per-class cut-offs to decide whether a cell's
+    own answer is trustworthy, and two copies of that rule would drift.
+    """
+    order = np.argsort(-probs)
+    picked: List[Tuple[int, float]] = []
+    for i in order:
+        i = int(i)
+        cut = threshold
+        if class_thresholds:
+            cut = float(class_thresholds.get(class_names[i], threshold))
+        if probs[i] >= max(cut, min_prob):
+            picked.append((i, float(probs[i])))
+        if len(picked) >= max_parts:
+            break
+    return picked
+
+
+def parts_from_indices(
+    picked: Sequence[Tuple[int, float]],
+    class_names: Sequence[str],
+    zh_table: Dict[str, str],
+    kcal_table: Dict[str, float],
+    portion_table: Dict[str, float],
+) -> List[Dict]:
+    """Attach the display fields to each picked (class index, score) pair.
+
+    The score travels with the index rather than being looked up again: a part
+    that came from a compartment must report *that* compartment's score, not
+    the frame's, or the calorie interval would be narrowed by a number the
+    reading never used.
+    """
+    return [
+        {
+            "class": class_names[i],
+            "zh": zh_table.get(class_names[i], class_names[i]),
+            "prob": float(score),
+            "kcal_per_100g": kcal_table.get(class_names[i]),
+            "base_portion_g": portion_table.get(class_names[i]),
+        }
+        for i, score in picked
+    ]
+
+
 def detect_parts(
     probs,
     threshold: float = DETECT_THRESHOLD,
@@ -348,30 +563,71 @@ def detect_parts(
     zh_table = ZH_LABELS if zh_table is None else zh_table
     kcal_table = KCAL_PER_100G if kcal_table is None else kcal_table
     portion_table = PORTION_G if portion_table is None else portion_table
-    probs = np.asarray(probs, dtype=float).ravel()
-    if probs.size != len(class_names):
-        raise ValueError(f"got {probs.size} scores for {len(class_names)} classes")
-    order = np.argsort(-probs)
-    picked = []
-    for i in order:
-        i = int(i)
-        cut = threshold
+    probs = np.asarray(probs, dtype=float).ravel().copy()
+    _check_width(probs, class_names)
+    picked = order_parts(probs, class_names, threshold=threshold,
+                         class_thresholds=class_thresholds,
+                         max_parts=max_parts, min_prob=min_prob)
+    return parts_from_indices(picked, class_names, zh_table, kcal_table, portion_table)
+
+
+def merge_cell_parts(
+    whole_probs,
+    cell_probs,
+    class_names: Sequence[str],
+    threshold: float = DETECT_THRESHOLD,
+    class_thresholds: Dict[str, float] | None = None,
+    max_parts: int = MAX_PARTS,
+    min_prob: float = MIN_PART_PROB,
+    cell_bar: float = CELL_MERGE_BAR,
+    base_keep: float = CELL_MERGE_BASE,
+) -> List[Tuple[int, float]]:
+    """Parts of a compartmented tray: the cells when they out-vote the frame.
+
+    A 2x2 grid is the wrong reading for a plate that has no compartments, and
+    the whole-frame score is the right one for a single dish, so the cell
+    reading only takes over when both readings agree the tray holds more than
+    one dish: the frame reports at least two parts *and* at least two cells
+    have a top answer of their own.  When it takes over, the frame's own very
+    confident parts (rice under a heap of sides is often clearer to the frame
+    than to a half-empty cell) are added back before the cap is applied.
+
+    Measured with results/_merge_verify.py (this exact function, over 200
+    synthetic 3-4 dish trays, 200 western plates, 200 canteen plates, the
+    17-photo gallery and 600 single-dish plates): exact-match 6.5 -> 14.5 % on
+    the trays, 18.5 -> 20.5 on the canteen plates, 11.8 -> 35.3 % on the
+    gallery, 17.5 -> 17.0 on the western plates (half a plate, and the trays are
+    the thing being fixed), and the single-dish plates did not move at all --
+    the guard above is what keeps them out.  Below a bar of 0.45 the cells
+    start inventing western dishes, which is why the bar is not lowered further.
+    """
+    class_names = list(class_names)
+    whole = np.asarray(whole_probs, dtype=float).ravel()
+    _check_width(whole, class_names)
+    cells = [np.asarray(p, dtype=float).ravel() for p in cell_probs]
+    for row in cells:
+        _check_width(row, class_names)
+    base = order_parts(whole, class_names, threshold=threshold,
+                       class_thresholds=class_thresholds,
+                       max_parts=max_parts, min_prob=min_prob)
+    from_cells: List[Tuple[int, float]] = []
+    for row in cells:
+        i = int(row.argmax())
+        name = class_names[i]
+        if any(i == j for j, _ in from_cells):
+            continue
+        cut = cell_bar
         if class_thresholds:
-            cut = float(class_thresholds.get(class_names[i], threshold))
-        if probs[i] >= max(cut, min_prob):
-            picked.append(i)
-        if len(picked) >= max_parts:
-            break
-    return [
-        {
-            "class": class_names[i],
-            "zh": zh_table.get(class_names[i], class_names[i]),
-            "prob": float(probs[i]),
-            "kcal_per_100g": kcal_table.get(class_names[i]),
-            "base_portion_g": portion_table.get(class_names[i]),
-        }
-        for i in picked
-    ]
+            cut = max(cut, float(class_thresholds.get(name, 0.0)))
+        if row[i] >= cut:
+            from_cells.append((i, float(row[i])))
+    if len(base) < 2 or len(from_cells) < 2:
+        return base
+    got = list(from_cells)
+    for i, _ in base:
+        if not any(i == j for j, _ in got) and whole[i] >= base_keep:
+            got.append((i, float(whole[i])))
+    return got[:max_parts]
 
 
 # --------------------------------------------------------------------------- #

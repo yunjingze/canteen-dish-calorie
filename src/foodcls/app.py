@@ -47,15 +47,25 @@ from .classes_wide import (
 )
 from .data import IMAGENET_MEAN, IMAGENET_STD, IMG_SIZE
 from .mixed import (
+    CELL_MERGE_BAR,
+    CELL_MERGE_BASE,
     DETECT_THRESHOLD,
     MAX_PARTS,
     MIN_PART_PROB,
     detect_parts,
+    merge_cell_parts,
+    order_parts,
+    parts_from_indices,
     plate_totals,
 )
 from .models import build_model
 from .plate_classes import (
+    MENU_CLASS_NAMES,
+    MENU_KCAL_PER_100G,
+    MENU_PORTION_G,
+    MENU_ZH,
     PLATE_CLASS_NAMES,
+    PLATE_CUISINE,
     PLATE_KCAL_PER_100G,
     PLATE_PORTION_G,
     PLATE_ZH,
@@ -93,7 +103,7 @@ if not CKPT.is_absolute():
     CKPT = (ROOT / CKPT).resolve()
 
 #: optional multi-label head for mixed trays; the single-dish demo works without it
-DEFAULT_MIXED_CKPT = ROOT / "results/runs/resnet18_multilabel_plate40/best.pt"
+DEFAULT_MIXED_CKPT = ROOT / "results/runs/resnet18_multilabel_plate41_tray2/best.pt"
 MIXED_CKPT = Path(os.environ.get("FOODCLS_MIXED_CKPT", DEFAULT_MIXED_CKPT))
 if not MIXED_CKPT.is_absolute():
     MIXED_CKPT = (ROOT / MIXED_CKPT).resolve()
@@ -409,16 +419,20 @@ def load_model():
 
 
 def _mixed_tables(ckpt):
-    """Class order and lookup tables for the tray head (20 or 40 classes)."""
+    """Class order and lookup tables for the tray head (20, 40 or 41 classes)."""
     names = list(ckpt.get("class_names") or CLASS_NAMES)
     if names == list(CLASS_NAMES):
         return names, ZH_LABELS, KCAL_PER_100G, PORTION_G
     if names == list(PLATE_CLASS_NAMES):
         return names, PLATE_ZH, PLATE_KCAL_PER_100G, PLATE_PORTION_G
+    # v2: the same 40 units plus rice, the one canteen item every real tray
+    # carries and the 40-wide head had no room for
+    if names == list(MENU_CLASS_NAMES):
+        return names, MENU_ZH, MENU_KCAL_PER_100G, MENU_PORTION_G
     raise RuntimeError(
         f"mixed checkpoint {MIXED_CKPT.name} has {len(names)} classes, which match "
-        f"neither the {len(CLASS_NAMES)} western dishes nor those plus the canteen "
-        "menu; refusing to load"
+        f"neither the {len(CLASS_NAMES)} western dishes, nor those plus the 20 canteen "
+        "dishes, nor those plus rice; refusing to load"
     )
 
 
@@ -1187,7 +1201,33 @@ def infer_mixed(img: Image.Image) -> np.ndarray:
     return probs.cpu().numpy()
 
 
-def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth=None, scope=None):
+@torch.no_grad()
+def infer_mixed_cells(img: Image.Image, rows: int = TRAY_ROWS, cols: int = TRAY_COLS):
+    """Score the whole frame *and* every compartment of the tray at once.
+
+    A compartmented tray (饭盒 / 分格餐盘) is what the whole-frame score reads
+    worst: four dishes share one picture, so the head reports the one or two
+    that happen to fill it.  Cropping the same frame on a 2x2 grid and scoring
+    those crops next to the full frame costs one forward pass (5 images), and
+    :func:`foodcls.mixed.merge_cell_parts` decides afterwards whether the cells
+    are worth more than the frame.  The pad on each crop is the tray module's,
+    for the same reason: a tight crop is what costs the head its accuracy.
+    """
+    model, device = _state.get("mixed_model"), _state["device"]
+    if model is None:
+        raise RuntimeError("mixed model is not loaded")
+    boxes = cell_boxes(img.width, img.height, rows=rows, cols=cols)
+    crops = [preprocess(img)] + [preprocess(img.crop(b["box"])) for b in boxes]
+    x = torch.cat(crops, dim=0).to(device)
+    n = x.shape[0]
+    # same flip-TTA as training/eval, applied to all crops at once
+    out = torch.sigmoid(model(torch.cat([x, torch.flip(x, dims=[3])], dim=0)).float())
+    probs = torch.maximum(out[:n], out[n:]).cpu().numpy()
+    return probs[0], probs[1:]
+
+
+def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth=None, scope=None,
+                  cell_probs=None):
     portion = str(portion or "normal").strip().lower()
     threshold = float(_state.get("mixed_threshold", DETECT_THRESHOLD))
     class_thresholds = _state.get("mixed_class_thresholds") or {}
@@ -1195,21 +1235,41 @@ def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth
     zh = _state.get("mixed_zh") or ZH_LABELS
     kcal = _state.get("mixed_kcal") or KCAL_PER_100G
     grams_table = _state.get("mixed_portion") or PORTION_G
-    parts = detect_parts(
+    # With cell scores in hand the tray is read twice -- whole frame and 2x2
+    # compartments -- and the cells only take over when both readings see more
+    # than one dish (mixed.merge_cell_parts has the measured trade-off).  A
+    # single array still means "read the frame only", so every old caller and
+    # every test that passes one array keeps its exact behaviour.
+    base = order_parts(
         probs,
+        names,
         threshold=threshold,
-        max_parts=MAX_PARTS,
         class_thresholds=class_thresholds,
+        max_parts=MAX_PARTS,
         min_prob=MIN_PART_PROB,
-        class_names=names,
-        zh_table=zh,
-        kcal_table=kcal,
-        portion_table=grams_table,
     )
+    picked = base
+    cell_merge = False
+    if cell_probs is not None:
+        picked = merge_cell_parts(
+            probs,
+            cell_probs,
+            names,
+            threshold=threshold,
+            class_thresholds=class_thresholds,
+            max_parts=MAX_PARTS,
+            min_prob=MIN_PART_PROB,
+            cell_bar=CELL_MERGE_BAR,
+            base_keep=CELL_MERGE_BASE,
+        )
+        cell_merge = picked != base
+    parts = parts_from_indices(picked, names, zh, kcal, grams_table)
     for part in parts:
         part["portion"] = portion
         part["grams"] = None
-        part["cuisine"] = "canteen" if part["class"] in CN_CLASS_NAMES else "western"
+        # read the cuisine off the class table, not off the 20-dish list: the
+        # v2 head also names rice, which the old check filed as western
+        part["cuisine"] = PLATE_CUISINE.get(part["class"], "western")
         part["brand_refs"] = brands.refs_for_class(part["class"])
     plate = plate_totals(parts, portion=portion, zh_table=zh, kcal_table=kcal,
                          portion_table=grams_table)
@@ -1219,7 +1279,11 @@ def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth
         note = ("盘子里同时有西餐和食堂菜，热量按各自的分量区间相加；"
                 "中西混搭时两份主食容易都算成整份，可以手动把其中一份改成「小份」。")
     elif parts and parts[0]["cuisine"] == "canteen":
-        note = "这是一份食堂托盘：模型按 20 道菜 + 20 道西餐的 40 类清单找菜，每部分的克数是按食堂常见份量估的。"
+        note = (f"这是一份食堂托盘：模型按 {len(names)} 类清单（西餐 + 食堂菜含米饭）找菜，"
+                "每部分的克数是按食堂常见份量估的。")
+    if cell_merge:
+        note = ("这是一份分格托盘：整张照片和四个格子各读了一遍，格子给出的菜更可信，"
+                "所以按格报；每部分的克数是按食堂常见份量估的，可以单独改。")
     if not parts:
         note = "没有哪一样菜的得分过线：可能是一道菜为主，也可能是清单外的菜。换个角度再拍一张，或切到「单菜识别」。"
     if scope and scope.get("not_food"):
@@ -1235,6 +1299,8 @@ def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth
         "source": source,
         "threshold": threshold,
         "min_prob": MIN_PART_PROB,
+        "max_parts": MAX_PARTS,
+        "cell_merge": cell_merge,
         "class_thresholds": class_thresholds,
         "scope": scope,
         "parts": parts,
@@ -1967,8 +2033,10 @@ def mixed_predict_sample(name: str, portion: str = "normal"):
         return JSONResponse({"error": "混合模型尚未训练完成"}, status_code=503)
     with open(path, "rb") as fh:
         img = read_image(fh.read())
-    return mixed_payload(infer_mixed(img), source=name, portion=portion,
-                         truth=mixed_truth(name), scope=_packaging_scope(img))
+    whole, cells = infer_mixed_cells(img)
+    return mixed_payload(whole, source=name, portion=portion,
+                         truth=mixed_truth(name), scope=_packaging_scope(img),
+                         cell_probs=cells)
 
 
 @app.post("/api/mixed/predict")
@@ -1984,9 +2052,9 @@ async def mixed_predict(file: UploadFile = File(...), portion: str = "normal"):
         return JSONResponse({"error": "图片分辨率过高（超过 4000 万像素），请先缩小再上传"}, status_code=413)
     except Exception:
         return JSONResponse({"error": UNREADABLE_IMAGE}, status_code=400)
-    parts = await run_in_threadpool(infer_mixed, img)
-    return mixed_payload(parts, source=file.filename or "upload", portion=portion,
-                         scope=_packaging_scope(img))
+    whole, cells = await run_in_threadpool(infer_mixed_cells, img)
+    return mixed_payload(whole, source=file.filename or "upload", portion=portion,
+                         scope=_packaging_scope(img), cell_probs=cells)
 
 
 @app.post("/api/tray/predict")

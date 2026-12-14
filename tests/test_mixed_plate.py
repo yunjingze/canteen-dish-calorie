@@ -22,6 +22,10 @@ from foodcls import app as A  # noqa: E402
 from foodcls.classes import CLASS_NAMES, KCAL_PER_100G, PORTION_G, ZH_LABELS  # noqa: E402
 from foodcls.classes_cn import CN_CLASS_NAMES  # noqa: E402
 from foodcls.plate_classes import (  # noqa: E402
+    MENU_CLASS_NAMES,
+    MENU_KCAL_PER_100G,
+    MENU_PORTION_G,
+    MENU_ZH,
     PLATE_CLASS_NAMES,
     PLATE_KCAL_PER_100G,
     PLATE_PORTION_G,
@@ -35,6 +39,8 @@ def plate_state(names):
     """Install the tables load_mixed_model() would have installed."""
     if names == list(CLASS_NAMES):
         zh, kcal, grams = ZH_LABELS, KCAL_PER_100G, PORTION_G
+    elif names == list(MENU_CLASS_NAMES):
+        zh, kcal, grams = MENU_ZH, MENU_KCAL_PER_100G, MENU_PORTION_G
     else:
         zh, kcal, grams = PLATE_ZH, PLATE_KCAL_PER_100G, PLATE_PORTION_G
     return {
@@ -45,6 +51,14 @@ def plate_state(names):
         "mixed_threshold": 0.5,
         "mixed_class_thresholds": {},
     }
+
+
+def menu(hits):
+    """Sigmoid scores over the 41-unit head (40 dishes plus rice)."""
+    p = np.full(len(MENU_CLASS_NAMES), 0.02, dtype=np.float64)
+    for slug, score in hits.items():
+        p[MENU_CLASS_NAMES.index(slug)] = score
+    return p
 
 
 class _State:
@@ -94,6 +108,16 @@ class MixedTablesTest(unittest.TestCase):
         self.assertIs(kcal, PLATE_KCAL_PER_100G)
         self.assertIn(CN_CLASS_NAMES[0], kcal)
 
+    def test_the_menu_checkpoint_adds_rice_to_the_bilingual_tables(self):
+        names, zh, kcal, grams = A._mixed_tables({"class_names": list(MENU_CLASS_NAMES)})
+        self.assertEqual(len(names), 41)
+        self.assertEqual(names, list(MENU_CLASS_NAMES))
+        # the first 40 units are identical, so one loader serves both heads
+        self.assertEqual(names[:OFFSET], list(CLASS_NAMES))
+        self.assertIs(zh, MENU_ZH)
+        self.assertIs(kcal, MENU_KCAL_PER_100G)
+        self.assertIn("rice", kcal)
+
     def test_a_renamed_class_list_is_refused(self):
         names = list(PLATE_CLASS_NAMES)
         names[-1] = "not_a_dish"
@@ -137,6 +161,29 @@ class MixedPayloadTest(unittest.TestCase):
         self.assertNotIn("中西混搭", out["note"])
 
 
+class MixedMenuPayloadTest(unittest.TestCase):
+    """The 41st unit: rice, the one dish every canteen tray carries."""
+
+    def test_rice_is_tagged_canteen_and_counted(self):
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(menu({"rice": 0.93, "tomato_egg": 0.81}),
+                                  source="unit-test")
+        classes = [p["class"] for p in out["parts"]]
+        self.assertEqual(set(classes), {"rice", "tomato_egg"})
+        self.assertEqual([p["cuisine"] for p in out["parts"]], ["canteen", "canteen"])
+        self.assertEqual(out["parts"][0]["zh"], MENU_ZH["rice"])
+        self.assertIn("食堂托盘", out["note"])
+
+    def test_a_four_cell_tray_can_report_four_parts(self):
+        hits = {"rice": 0.93, "tomato_egg": 0.88, "french_fries": 0.84,
+                "chicken_wings": 0.79}
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(menu(hits), source="unit-test")
+        self.assertEqual(len(out["parts"]), 4)
+        self.assertEqual(out["max_parts"], 4)
+        self.assertEqual(len(out["plate"]["parts"]), 4)
+
+
 class MixedTotalEndpointTest(unittest.TestCase):
     def test_total_accepts_a_canteen_slug(self):
         cn_slug = CN_CLASS_NAMES[2]
@@ -152,12 +199,84 @@ class MixedTotalEndpointTest(unittest.TestCase):
             out = asyncio.run(A.mixed_total(body))
         self.assertEqual(out["parts"][0]["class"], "french_fries")
 
+    def test_total_accepts_rice_on_the_menu_head(self):
+        body = {"parts": [{"class": "rice", "prob": 0.9, "portion": "normal"}]}
+        with _State(MENU_CLASS_NAMES):
+            out = asyncio.run(A.mixed_total(body))
+        self.assertEqual(out["parts"][0]["class"], "rice")
+        self.assertGreater(out["total"]["kcal_point"], 0)
+
     def test_health_reports_the_bilingual_head(self):
         from fastapi.testclient import TestClient
         with _State(PLATE_CLASS_NAMES):
             body = TestClient(A.app).get("/api/health").json()
         self.assertEqual(body["mixed_classes"], 40)
         self.assertEqual(body["mixed_canteen_classes"], 20)
+        with _State(MENU_CLASS_NAMES):
+            menu_body = TestClient(A.app).get("/api/health").json()
+        self.assertEqual(menu_body["mixed_classes"], 41)
+        self.assertEqual(menu_body["mixed_canteen_classes"], 21)
+
+
+class CellMergeTest(unittest.TestCase):
+    """The 2x2 compartments only speak when both readings see several dishes."""
+
+    def _cells(self, tops):
+        """Four cell score rows whose top answers are ``tops``."""
+        rows = []
+        for slug, score in tops:
+            row = menu({slug: score})
+            rows.append(row)
+        return rows
+
+    def test_one_array_still_reads_only_the_frame(self):
+        hits = {"rice": 0.93, "tomato_egg": 0.81}
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(menu(hits), source="unit-test")
+        self.assertFalse(out["cell_merge"])
+        self.assertEqual({p["class"] for p in out["parts"]}, set(hits))
+
+    def test_cells_take_over_when_both_readings_see_two_dishes(self):
+        whole = menu({"tomato_egg": 0.97, "braised_chicken": 0.66})
+        cells = self._cells([("rice", 0.95), ("pepper_pork", 0.80),
+                            ("braised_chicken", 0.40), ("di_san_xian", 0.35)])
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", cell_probs=cells)
+        self.assertTrue(out["cell_merge"])
+        classes = [p["class"] for p in out["parts"]]
+        self.assertIn("rice", classes)
+        self.assertIn("pepper_pork", classes)
+        self.assertIn("tomato_egg", classes)  # added back, it is 0.97
+        self.assertNotIn("di_san_xian", classes)  # cells: 0.35 is under the bar
+
+    def test_a_part_reports_the_score_its_reading_produced(self):
+        whole = menu({"tomato_egg": 0.97, "braised_chicken": 0.66})
+        cells = self._cells([("rice", 0.95), ("pepper_pork", 0.80),
+                            ("tomato_egg", 0.12), ("di_san_xian", 0.12)])
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", cell_probs=cells)
+        rows = {p["class"]: p["prob"] for p in out["parts"]}
+        self.assertAlmostEqual(rows["rice"], 0.95)  # the cell's own number
+        self.assertAlmostEqual(rows["tomato_egg"], 0.97)  # the frame's, added back
+
+    def test_a_single_dish_plate_never_gets_cell_parts(self):
+        whole = menu({"tomato_egg": 0.97})
+        cells = self._cells([("rice", 0.95), ("tomato_egg", 0.88),
+                            ("rice", 0.90), ("tomato_egg", 0.80)])
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", cell_probs=cells)
+        self.assertFalse(out["cell_merge"])
+        self.assertEqual([p["class"] for p in out["parts"]], ["tomato_egg"])
+
+    def test_cells_under_the_bar_leave_the_frame_alone(self):
+        whole = menu({"tomato_egg": 0.97, "braised_chicken": 0.66})
+        cells = self._cells([("rice", 0.44), ("pepper_pork", 0.40),
+                            ("braised_chicken", 0.30), ("di_san_xian", 0.20)])
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", cell_probs=cells)
+        self.assertFalse(out["cell_merge"])
+        self.assertEqual({p["class"] for p in out["parts"]},
+                         {"tomato_egg", "braised_chicken"})
 
 
 if __name__ == "__main__":
