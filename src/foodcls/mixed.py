@@ -62,6 +62,13 @@ REGION_BAR = 0.55
 REGION_KEEP = 0.90
 #: a one-part frame answer weaker than this may be replaced by the region votes
 REGION_WEAK_BASE = 0.65
+#: when the whole-frame single-dish reading is at least this confident, a
+#: confident one-part frame answer is a single dish, not a composite plate:
+#: the region windows must not split it (fried_rice test photos were the worst
+#: case).  Below this bar the whole frame is ambiguous enough that region votes
+#: may still repair it when they agree with the frame: the real steak+fries
+#: feedback photo has a 0.919 whole-frame reading and must keep its fries.
+REGION_WHOLE_BAR = 0.95
 
 #: share of plates with 1 / 2 / 3 / 4 dishes during training
 SINGLE_MIX = (0.25, 0.35, 0.28, 0.12)
@@ -716,6 +723,8 @@ def refine_with_region_parts(
     bar: float = REGION_BAR,
     keep: float = REGION_KEEP,
     weak_base: float = REGION_WEAK_BASE,
+    whole_confidence: float = 1.0,
+    whole_bar: float = REGION_WHOLE_BAR,
 ) -> List[Tuple[int, float]] | None:
     """Second opinion from the single-dish head on whole/half windows.
 
@@ -747,6 +756,18 @@ def refine_with_region_parts(
         return None
     base = list(base)
     base_classes = {i: score for i, score in base}
+    if len(base) == 1:
+        # A single confident frame dish is usually just a single dish; crop
+        # windows mistake parts of one plate for other western dishes (most
+        # often fried_rice -> dumplings/sushi).  Only an ambiguous whole-frame
+        # reading may be refined, and a weak frame dish whose class is also
+        # the top region vote is kept as it is.
+        top_region = max(picked, key=picked.get)
+        if float(base[0][1]) >= weak_base:
+            if float(whole_confidence) >= whole_bar:
+                return None
+        elif top_region == base[0][0]:
+            return None
     agrees = any(i in base_classes for i in picked)
     one_weak = len(base) == 1 and float(base[0][1]) < weak_base
     if not (agrees or one_weak):

@@ -413,6 +413,48 @@ class RegionRefinementTest(unittest.TestCase):
         region = self._region({"steak": 0.9, "french_fries": 0.8})
         self.assertIsNone(A.refine_with_region_parts(base, region, MENU_CLASS_NAMES))
 
+    def test_a_confident_single_dish_frame_is_not_split_by_region_windows(self):
+        # fried_rice test photos: one real dish, but half-frame windows named
+        # three other dishes with high confidence; the whole frame was sure.
+        whole = menu({"fried_rice": 0.8})
+        region = self._region({"fried_rice": 0.9, "chicken_wings": 0.7})
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", region_parts=region,
+                                  region_whole_prob=0.96)
+        self.assertFalse(out["region_merge"])
+        self.assertEqual([p["class"] for p in out["parts"]], ["fried_rice"])
+
+    def test_a_whole_frame_just_under_the_guard_may_be_repaired(self):
+        # the real steak+fries feedback photo: whole-frame narrow top-1 is
+        # 0.919, so the fries window still gets to name the second dish.
+        whole = menu({"steak": 0.999})
+        region = self._region({"french_fries": 0.974, "steak": 0.957})
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", region_parts=region,
+                                  region_whole_prob=0.919)
+        self.assertTrue(out["region_merge"])
+        self.assertEqual({p["class"] for p in out["parts"]},
+                         {"french_fries", "steak"})
+
+    def test_an_ambiguous_whole_frame_may_still_be_repaired(self):
+        whole = menu({"fried_rice": 0.8})
+        region = self._region({"fried_rice": 0.9, "chicken_wings": 0.7})
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", region_parts=region,
+                                  region_whole_prob=0.6)
+        self.assertTrue(out["region_merge"])
+        self.assertEqual({p["class"] for p in out["parts"]},
+                         {"fried_rice", "chicken_wings"})
+
+    def test_a_weak_frame_dish_that_tops_the_region_votes_is_kept(self):
+        whole = menu({"sweet_sour_ribs": 0.54})
+        region = self._region({"sweet_sour_ribs": 0.9, "chicken_wings": 0.6})
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", region_parts=region,
+                                  region_whole_prob=0.3)
+        self.assertFalse(out["region_merge"])
+        self.assertEqual([p["class"] for p in out["parts"]], ["sweet_sour_ribs"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1275,11 +1275,13 @@ def infer_mixed_regions(img: Image.Image, bar: float = REGION_BAR):
     model names the obvious dish on the whole frame or one half.  Each window
     is run through the same six-view ensemble as the single-dish tab and only
     its top-1 is kept when it clears ``bar``; a class is kept with its best
-    window score.  Returns a list of ``(mixed_index, score)`` pairs; empty when
-    there is no narrow ensemble loaded (test suite) or nothing clears the bar.
+    window score.  Returns a list of ``(mixed_index, score)`` pairs plus the
+    whole-frame top-1 confidence; the list is empty when there is no narrow
+    ensemble loaded (test suite) or nothing clears the bar.  The whole-frame
+    confidence lets the caller avoid splitting a confidently single dish.
     """
     if not _narrow_models():
-        return []
+        return [], 1.0
     names = list(_state.get("mixed_names") or CLASS_NAMES)
     w, h = img.size
     boxes = [
@@ -1290,21 +1292,24 @@ def infer_mixed_regions(img: Image.Image, bar: float = REGION_BAR):
         (w // 2, 0, w, h),
     ]
     hits: Dict[str, float] = {}
-    for box in boxes:
+    whole_confidence = 1.0
+    for n, box in enumerate(boxes):
         _views, fused = analyse(img.crop(box))
         i = int(np.argmax(fused))
         score = float(fused[i])
+        if n == 0:
+            whole_confidence = score
         if score < bar or i >= len(CLASS_NAMES):
             continue
         slug = CLASS_NAMES[i]
         if slug in names:
             hits[slug] = max(hits.get(slug, 0.0), score)
     return sorted(((names.index(slug), score) for slug, score in hits.items()),
-                  key=lambda pair: -pair[1])
+                  key=lambda pair: -pair[1]), whole_confidence
 
 
 def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth=None, scope=None,
-                  cell_probs=None, offlist_prob=None, region_parts=None):
+                  cell_probs=None, offlist_prob=None, region_parts=None, region_whole_prob=None):
     portion = str(portion or "normal").strip().lower()
     threshold = float(_state.get("mixed_threshold", DETECT_THRESHOLD))
     class_thresholds = _state.get("mixed_class_thresholds") or {}
@@ -1356,7 +1361,9 @@ def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth
         # one-part frame answer or an over-eager cell reading, but keep the
         # frame's own very confident parts.  Its indices point into the same
         # table as ``names`` (the western dishes are the first 20 entries).
-        refined = refine_with_region_parts(base, region_parts, names, max_parts=MAX_PARTS)
+        refined = refine_with_region_parts(
+            base, region_parts, names, max_parts=MAX_PARTS,
+            whole_confidence=1.0 if region_whole_prob is None else float(region_whole_prob))
         if refined is not None:
             picked = without_offlist(refined, names, offlist_prob, CELL_MERGE_OFFLIST)
             cell_merge = False
@@ -2141,10 +2148,11 @@ def mixed_predict_sample(name: str, portion: str = "normal"):
     with open(path, "rb") as fh:
         img = read_image(fh.read())
     whole, cells = infer_mixed_cells(img)
+    regions, whole_prob = infer_mixed_regions(img)
     return mixed_payload(whole, source=name, portion=portion,
                          truth=mixed_truth(name), scope=_packaging_scope(img),
                          cell_probs=cells, offlist_prob=mixed_offlist_prob(img),
-                         region_parts=infer_mixed_regions(img))
+                         region_parts=regions, region_whole_prob=whole_prob)
 
 
 @app.post("/api/mixed/predict")
@@ -2162,10 +2170,11 @@ async def mixed_predict(file: UploadFile = File(...), portion: str = "normal"):
         return JSONResponse({"error": UNREADABLE_IMAGE}, status_code=400)
     whole, cells = await run_in_threadpool(infer_mixed_cells, img)
     offlist = await run_in_threadpool(mixed_offlist_prob, img)
-    regions = await run_in_threadpool(infer_mixed_regions, img)
+    regions, whole_prob = await run_in_threadpool(infer_mixed_regions, img)
     return mixed_payload(whole, source=file.filename or "upload", portion=portion,
                          scope=_packaging_scope(img), cell_probs=cells,
-                         offlist_prob=offlist, region_parts=regions)
+                         offlist_prob=offlist, region_parts=regions,
+                         region_whole_prob=whole_prob)
 
 
 @app.post("/api/tray/predict")
