@@ -798,7 +798,7 @@ $env:PYTHONPATH="E:\项目作业\.venv\Lib\site-packages"   # 见下面踩坑 �
 | 代理食堂域（1,000） | 73.00% | **76.10% / 2.63%** |
 | 代理食堂域·重抽种子（1,000） | 70.00% | **73.50% / 4.35%** |
 
-门控阈值仍是 0.32、仍是前三视图 worst-view，**门控只读 0 号成员（f101n）的特征**，因为 `foodgate.json` / `packaging.json` 是在它的 512 维池化特征上拟合的（见 §4 的主干绑定）；集成只负责排序。代价是推理从 4.5 ms 涨到 18.7 ms（RTX 4060 Laptop，六视图），对网页无感；分发包从 169 MB 涨到 327.6 MB（多四个 42.7 MB 的 `best.pt`，解包 369.9 MB）。`FOODCLS_ENSEMBLE=0` 或 `scripts/start_demo.ps1 -NoEnsemble` 可退回单模型，`/api/health` 的 `ensemble` 块会报成员数、run 名和温度。
+门控阈值仍是 0.32、仍是前三视图 worst-view，**门控只读 0 号成员（f101n）的特征**，因为 `foodgate.json` / `packaging.json` 是在它的 512 维池化特征上拟合的（见 §4 的主干绑定）；集成只负责排序。代价是推理从 4.5 ms 涨到 18.7 ms（RTX 4060 Laptop，六视图），对网页无感；分发包从 169 MB 涨到 327.6 MB（多四个 42.7 MB 的 `best.pt`，解包 369.9 MB）；第二十五轮重打包（换成 41 类 tray 头 + 托盘示例图）后是 330.1 MB / 292 项、解包约 355.4 MB。`FOODCLS_ENSEMBLE=0` 或 `scripts/start_demo.ps1 -NoEnsemble` 可退回单模型，`/api/health` 的 `ensemble` 块会报成员数、run 名和温度。
 
 **② 米饭拆成第 22 类。** 之前米饭被并进「其它中餐」桶，托盘里一碗米饭只能算「不是这 20 道」。现在把 CNFOOD-241 第 172 类（train 811 / val 90 / test 66）拆出来当独立类，得到 **20 道菜 + 米饭 + 其它中餐 = 22 类**（`data/splits/cn241_22`，`results/tables/cn241_22_classes.json`；`scripts/prepare_cn241_rice.py`）。桶按同一套 pool / CAP / 种子重建，只跳过 172：桶 2,100 → 2,088（train）、350 → 348（val）、1,396 → 1,388（test）。
 
@@ -961,7 +961,7 @@ powershell -ExecutionPolicy Bypass -File scripts/start_demo.ps1 -Open
    ```
    这是私有地址，仅同一局域网可达；公共 Wi-Fi 若开了"客户端隔离"则连不上，可用手机热点。
 
-2. **对方在自己电脑上跑（交作业/离线评审）**：运行 `scripts/package_demo.ps1` 生成 `dist/FoodDemo.zip`（327.6 MB / 286 项，含代码、单菜的五模型集成（5 份 `best.pt` + `results/tables/ensemble_calibration.json`，见 5.7.9 ①）、多标签 41 类（20 西餐 + 20 食堂 + 米饭）、116 类、食堂 22 路（20 道 + 米饭 + 其它中餐）各一份 `best.pt` 与温度校准文件、单菜主干上的食物门控与包装头（`foodgate.json` / `packaging.json`）、食堂的域判别头 `results/tables/domain_head.json`、四套示例图、启动脚本、小程序工程和 README.txt）。没有食堂权重时打包脚本会跳过它，页面自动少一个标签。对方解压后装 Python 3.10+，执行：
+2. **对方在自己电脑上跑（交作业/离线评审）**：运行 `scripts/package_demo.ps1` 生成 `dist/FoodDemo.zip`（330.1 MB / 292 项，含代码、单菜的五模型集成（5 份 `best.pt` + `results/tables/ensemble_calibration.json`，见 5.7.9 ①）、多标签 41 类 tray 头（20 西餐 + 20 食堂 + 米饭，`plate41_tray2`）、116 类、食堂 22 路（20 道 + 米饭 + 其它中餐）各一份 `best.pt` 与温度校准文件、单菜主干上的食物门控与包装头（`foodgate.json` / `packaging.json`）、食堂的域判别头 `results/tables/domain_head.json`、五套示例图（含 17 张混合盘与 1 张真实四格托盘）、启动脚本、小程序工程和 README.txt）。没有食堂权重时打包脚本会跳过它，页面自动少一个标签。对方解压后装 Python 3.10+，执行：
    ```powershell
    python -m venv .venv
    .venv\Scripts\python.exe -m pip install -r requirements.txt

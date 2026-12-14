@@ -88,6 +88,12 @@ $mixedPlates = Join-Path $root "data\splits\mixed"
 if (Test-Path $mixedPlates) {
     Copy-Item $mixedPlates (Join-Path $stage "data\splits\mixed") -Recurse
     Write-Host "bundled mixed demo plates"
+# the 2x2 tray tab has one sample photo of its own (optional: that tab hides itself without it)
+$trayPlates = Join-Path $root "data\splits\tray"
+if (Test-Path $trayPlates) {
+    Copy-Item $trayPlates (Join-Path $stage "data\splits\tray") -Recurse
+    Write-Host "bundled tray sample"
+}
 }
 
 # chain nutrition table for the brand reference panel (optional: page hides it when absent)
@@ -189,11 +195,14 @@ Campus canteen dish recognition - standalone demo
    from a phone on the same Wi-Fi.
 The page returns Top-3 dishes with an estimated calorie range; demo images
 are in data\splits\canteen and are not used for training.
-Switch to the "mixed plate" tab to detect 2-3 dishes on one tray (for example
-fries + chicken wings, or tomato and egg + stir-fried greens), set a portion or
-weight for each part, and read the summed calorie range. The tray head knows
-the 20 Western dishes and the 20 canteen dishes, so a Chinese lunch tray works
-in the same tab; mixed demo plates live in data\splits\mixed.
+Switch to the "mixed plate" tab to detect up to 4 dishes on one tray (for
+example fries + chicken wings, or tomato and egg + stir-fried greens), set a
+portion or weight for each part, and read the summed calorie range. The plate
+head knows the 20 Western dishes, the 20 canteen dishes and rice (41 classes),
+so a Chinese lunch tray works in the same tab; a compartmented tray is read
+whole picture plus cell by cell. A dish outside those 41 is left unanswered
+rather than named after the nearest Western one. Mixed demo plates live in
+data\splits\mixed, and the 2x2 tray tab has its own sample in data\splits\tray.
    Scores below 10% are hidden, and if nothing passes its class threshold the
    page says so instead of inventing a dish, so an odd angle may need a retry.
    Photos of dishes outside the 20 supported classes (a whole roast chicken,
