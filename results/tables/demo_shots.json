@@ -374,9 +374,9 @@
    "threshold": 0.32,
    "domain": null,
    "suggest": null,
-   "top": "薯条",
-   "prob": 0.887,
-   "plate_kcal": 1520
+   "top": "汉堡",
+   "prob": 0.995,
+   "plate_kcal": 1040
   }
  },
  "11_mixed_cn_tray.jpg": {

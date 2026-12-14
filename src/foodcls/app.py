@@ -53,11 +53,13 @@ from .mixed import (
     DETECT_THRESHOLD,
     MAX_PARTS,
     MIN_PART_PROB,
+    REGION_BAR,
     detect_parts,
     merge_cell_parts,
     order_parts,
     parts_from_indices,
     plate_totals,
+    refine_with_region_parts,
     without_offlist,
 )
 from .models import build_model
@@ -1264,8 +1266,45 @@ def mixed_offlist_prob(img: Image.Image) -> float | None:
     return float(np.asarray(fused).ravel()[int(other_index)])
 
 
+@torch.no_grad()
+def infer_mixed_regions(img: Image.Image, bar: float = REGION_BAR):
+    """Candidate western parts from the single-dish ensemble on five windows.
+
+    A composite photo is not a pasted training collage: the multi-label head
+    can see only one part, or a weak wrong canteen part, while the single-dish
+    model names the obvious dish on the whole frame or one half.  Each window
+    is run through the same six-view ensemble as the single-dish tab and only
+    its top-1 is kept when it clears ``bar``; a class is kept with its best
+    window score.  Returns a list of ``(mixed_index, score)`` pairs; empty when
+    there is no narrow ensemble loaded (test suite) or nothing clears the bar.
+    """
+    if not _narrow_models():
+        return []
+    names = list(_state.get("mixed_names") or CLASS_NAMES)
+    w, h = img.size
+    boxes = [
+        (0, 0, w, h),
+        (0, 0, w, h // 2),
+        (0, h // 2, w, h),
+        (0, 0, w // 2, h),
+        (w // 2, 0, w, h),
+    ]
+    hits: Dict[str, float] = {}
+    for box in boxes:
+        _views, fused = analyse(img.crop(box))
+        i = int(np.argmax(fused))
+        score = float(fused[i])
+        if score < bar or i >= len(CLASS_NAMES):
+            continue
+        slug = CLASS_NAMES[i]
+        if slug in names:
+            hits[slug] = max(hits.get(slug, 0.0), score)
+    return sorted(((names.index(slug), score) for slug, score in hits.items()),
+                  key=lambda pair: -pair[1])
+
+
 def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth=None, scope=None,
-                  cell_probs=None, offlist_prob=None):
+                  cell_probs=None, offlist_prob=None, region_parts=None):
     portion = str(portion or "normal").strip().lower()
     threshold = float(_state.get("mixed_threshold", DETECT_THRESHOLD))
     class_thresholds = _state.get("mixed_class_thresholds") or {}
@@ -1310,6 +1349,18 @@ def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth
         )
         picked = without_offlist(picked, names, offlist_prob, CELL_MERGE_OFFLIST)
         cell_merge = picked != base
+    region_merge = False
+    if region_parts:
+        # The single-dish ensemble saw at least two western dishes across the
+        # whole frame and its halves; trust that second opinion over a weak
+        # one-part frame answer or an over-eager cell reading, but keep the
+        # frame's own very confident parts.  Its indices point into the same
+        # table as ``names`` (the western dishes are the first 20 entries).
+        refined = refine_with_region_parts(base, region_parts, names, max_parts=MAX_PARTS)
+        if refined is not None:
+            picked = without_offlist(refined, names, offlist_prob, CELL_MERGE_OFFLIST)
+            cell_merge = False
+            region_merge = True
     parts = parts_from_indices(picked, names, zh, kcal, grams_table)
     for part in parts:
         part["portion"] = portion
@@ -1331,6 +1382,10 @@ def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth
     if cell_merge:
         note = ("这是一份分格托盘：整张照片和四个格子各读了一遍，格子给出的菜更可信，"
                 "所以按格报；每部分的克数是按食堂常见份量估的，可以单独改。")
+    if region_merge:
+        note = ("这张照片里几样菜挤在一起：多标签头只给出了一部分或一个偏差较大的菜名，"
+                "所以又用单菜模型对整张和上下左右各看了一遍，按区域结果补全菜名；"
+                "每部分的克数按该菜常见份量估，可以单独改。")
     if not parts and offlist_prob is not None and float(offlist_prob) >= CELL_MERGE_OFFLIST:
         note = ("食堂这边认不出清单里的菜：它更像清单外的中餐（不在这 41 道里），"
                 "所以不硬套西餐名字。切到「单菜识别」能看到它的近邻菜。")
@@ -1351,6 +1406,7 @@ def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth
         "min_prob": MIN_PART_PROB,
         "max_parts": MAX_PARTS,
         "cell_merge": cell_merge,
+        "region_merge": region_merge,
         "offlist_prob": None if offlist_prob is None else float(offlist_prob),
         "class_thresholds": class_thresholds,
         "scope": scope,
@@ -2087,7 +2143,8 @@ def mixed_predict_sample(name: str, portion: str = "normal"):
     whole, cells = infer_mixed_cells(img)
     return mixed_payload(whole, source=name, portion=portion,
                          truth=mixed_truth(name), scope=_packaging_scope(img),
-                         cell_probs=cells, offlist_prob=mixed_offlist_prob(img))
+                         cell_probs=cells, offlist_prob=mixed_offlist_prob(img),
+                         region_parts=infer_mixed_regions(img))
 
 
 @app.post("/api/mixed/predict")
@@ -2105,9 +2162,10 @@ async def mixed_predict(file: UploadFile = File(...), portion: str = "normal"):
         return JSONResponse({"error": UNREADABLE_IMAGE}, status_code=400)
     whole, cells = await run_in_threadpool(infer_mixed_cells, img)
     offlist = await run_in_threadpool(mixed_offlist_prob, img)
+    regions = await run_in_threadpool(infer_mixed_regions, img)
     return mixed_payload(whole, source=file.filename or "upload", portion=portion,
                          scope=_packaging_scope(img), cell_probs=cells,
-                         offlist_prob=offlist)
+                         offlist_prob=offlist, region_parts=regions)
 
 
 @app.post("/api/tray/predict")

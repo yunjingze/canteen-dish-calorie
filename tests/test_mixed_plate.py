@@ -338,5 +338,81 @@ class CellMergeTest(unittest.TestCase):
                          {"tomato_egg", "braised_chicken"})
 
 
+class RegionRefinementTest(unittest.TestCase):
+    """A second look with the single-dish ensemble fixes real composite photos."""
+
+    def _region(self, hits):
+        return [(MENU_CLASS_NAMES.index(slug), score) for slug, score in hits.items()]
+
+    def _cells(self, tops):
+        rows = []
+        for slug, score in tops:
+            rows.append(menu({slug: score}))
+        return rows
+
+    def test_a_weak_one_part_answer_is_replaced_by_region_votes(self):
+        # the wings+fries photo: the tray head gave one weak canteen dish
+        whole = menu({"sweet_sour_ribs": 0.54, "chicken_wings": 0.11})
+        region = self._region({"french_fries": 0.994, "chicken_wings": 0.565})
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", region_parts=region)
+        self.assertTrue(out["region_merge"])
+        self.assertEqual({p["class"] for p in out["parts"]},
+                         {"french_fries", "chicken_wings"})
+        self.assertIn("单菜模型", out["note"])
+
+    def test_region_votes_override_an_over_eager_cell_merge(self):
+        # the steak+fries photo: cells invented rice and waffles
+        whole = menu({"steak": 0.996, "grilled_salmon": 0.686,
+                      "french_fries": 0.516})
+        cells = self._cells([("rice", 0.86), ("rice", 0.65),
+                             ("waffles", 0.84), ("steak", 0.97)])
+        region = self._region({"french_fries": 0.968, "steak": 0.932})
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", cell_probs=cells,
+                                  region_parts=region)
+        self.assertTrue(out["region_merge"])
+        self.assertFalse(out["cell_merge"])
+        self.assertEqual({p["class"] for p in out["parts"]},
+                         {"french_fries", "steak"})
+
+    def test_one_region_hit_never_touches_a_canteen_tray(self):
+        whole = menu({"tomato_egg": 0.97, "braised_chicken": 0.66})
+        cells = self._cells([("rice", 0.95), ("pepper_pork", 0.80),
+                             ("braised_chicken", 0.40), ("di_san_xian", 0.35)])
+        region = self._region({"fried_rice": 0.72})
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", cell_probs=cells,
+                                  region_parts=region)
+        self.assertFalse(out["region_merge"])
+        self.assertTrue(out["cell_merge"])
+        self.assertIn("rice", {p["class"] for p in out["parts"]})
+
+    def test_region_votes_that_disagree_with_the_frame_are_ignored(self):
+        # a canteen dish must not be overridden by two wrong western windows
+        whole = menu({"sweet_sour_pork": 0.987})
+        region = self._region({"chicken_wings": 0.83, "fried_rice": 0.71})
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", region_parts=region)
+        self.assertFalse(out["region_merge"])
+        self.assertEqual([p["class"] for p in out["parts"]], ["sweet_sour_pork"])
+
+    def test_a_confident_frame_part_survives_the_region_vote(self):
+        whole = menu({"fried_rice": 1.0, "caesar_salad": 0.983,
+                      "grilled_salmon": 0.449})
+        region = self._region({"caesar_salad": 0.92, "fried_rice": 0.90})
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", region_parts=region)
+        self.assertTrue(out["region_merge"])
+        self.assertEqual({p["class"] for p in out["parts"]},
+                         {"fried_rice", "caesar_salad"})
+
+    def test_the_helper_keeps_the_frame_when_region_has_no_support(self):
+        whole = menu({"pizza": 0.75})
+        base = [(MENU_CLASS_NAMES.index("pizza"), 0.75)]
+        region = self._region({"steak": 0.9, "french_fries": 0.8})
+        self.assertIsNone(A.refine_with_region_parts(base, region, MENU_CLASS_NAMES))
+
+
 if __name__ == "__main__":
     unittest.main()

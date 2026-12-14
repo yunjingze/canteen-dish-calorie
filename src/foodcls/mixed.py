@@ -50,6 +50,18 @@ CELL_MERGE_BASE = 0.90
 #: six sets moves by more than 0.7 points of exact match; 0.98 and 0.97 cost the
 #: western plates 2-4 points of recall, so the bar stays at 0.99.
 CELL_MERGE_OFFLIST = 0.99
+#: a half/whole-frame window of the single-dish ensemble must clear this score
+#: before the region reading may add or replace a part.  The single-dish head
+#: knows only the 20 western dishes, so the region reading is a second opinion
+#: on plates whose multi-label answer is weak or single-part: user photos of
+#: wings+fries and steak+fries came back with one wrong canteen part or only
+#: the steak.  Every window costs 6 views x 5 ensemble members, kept off the
+#: normal path until the mixed payload has at least this many region votes.
+REGION_BAR = 0.55
+#: the frame's own part is kept alongside the region reading only this confident
+REGION_KEEP = 0.90
+#: a one-part frame answer weaker than this may be replaced by the region votes
+REGION_WEAK_BASE = 0.65
 
 #: share of plates with 1 / 2 / 3 / 4 dishes during training
 SINGLE_MIX = (0.25, 0.35, 0.28, 0.12)
@@ -694,6 +706,58 @@ def merge_cell_parts(
         if not any(i == j for j, _ in got) and whole[i] >= base_keep:
             got.append((i, float(whole[i])))
     return without_offlist(got, class_names, offlist, offlist_bar)[:max_parts]
+
+
+def refine_with_region_parts(
+    base: Sequence[Tuple[int, float]],
+    region: Sequence[Tuple[int, float]] | None,
+    class_names: Sequence[str],
+    max_parts: int = MAX_PARTS,
+    bar: float = REGION_BAR,
+    keep: float = REGION_KEEP,
+    weak_base: float = REGION_WEAK_BASE,
+) -> List[Tuple[int, float]] | None:
+    """Second opinion from the single-dish head on whole/half windows.
+
+    The multi-label head can answer a real plate with one wrong canteen dish,
+    or with a single part when two are obvious, because a composite photo is
+    not a pasted training collage.  The single-dish ensemble is much better at
+    naming one dish per window, so when at least two *different* western dishes
+    clear ``bar`` over the whole frame and its four halves it can replace a
+    weak one-part answer or repair a multi-part one: parts that disagree with
+    the region reading are dropped unless the frame was very confident (>= keep).
+    Returns ``None`` when the region votes do not apply, so the caller keeps the
+    frame/cell answer unchanged.  Two canteen-only plates in the gallery also
+    clear this bar in a wrong western class, which is why the region reading
+    may only engage when it agrees with at least one frame part, or when the
+    frame gave a single weak part (the wings+fries real photo).
+    """
+    if not region:
+        return None
+    class_names = list(class_names)
+    picked: Dict[int, float] = {}
+    for i, score in region:
+        i = int(i)
+        score = float(score)
+        if score < bar:
+            continue
+        if i not in picked or score > picked[i]:
+            picked[i] = score
+    if len(picked) < 2:
+        return None
+    base = list(base)
+    base_classes = {i: score for i, score in base}
+    agrees = any(i in base_classes for i in picked)
+    one_weak = len(base) == 1 and float(base[0][1]) < weak_base
+    if not (agrees or one_weak):
+        return None
+    got = sorted(picked.items(), key=lambda kv: -kv[1])
+    for i, score in base:
+        if i in picked:
+            continue
+        if float(score) >= keep:
+            got.append((int(i), float(score)))
+    return got[:max_parts]
 
 
 # --------------------------------------------------------------------------- #
