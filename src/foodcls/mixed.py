@@ -16,7 +16,12 @@ from PIL import Image, ImageFilter
 
 from .calorie import class_calorie_range, portion_scale
 from .classes import CLASS_NAMES, KCAL_PER_100G, PORTION_G, ZH_LABELS
-from .plate_classes import PLATE_KCAL_PER_100G, PLATE_PORTION_G, PLATE_ZH
+from .plate_classes import (
+    PLATE_CUISINE,
+    PLATE_KCAL_PER_100G,
+    PLATE_PORTION_G,
+    PLATE_ZH,
+)
 from .plate_prior import default_names, pick_addition
 
 PLATE_SIZE = 256
@@ -36,6 +41,15 @@ MIN_PART_PROB = 0.10
 CELL_MERGE_BAR = 0.55
 #: and a whole-frame part is added back to the cell reading only this confident
 CELL_MERGE_BASE = 0.90
+#: the canteen head's "other Chinese, i.e. not on the 41-dish list" score above
+#: which a western part is dropped from the tray reading.  A canteen photo of an
+#: off-list dish used to come back as pizza and a hot dog: the tray head only
+#: knows 20 western dishes, so "closest western thing" is what it can offer for
+#: mapo tofu.  Measured over the same six sets as the merge (results/_offlist_sweep.py):
+#: mapo tofu loses its two western parts (851 -> 0 kcal) and nothing else in the
+#: six sets moves by more than 0.7 points of exact match; 0.98 and 0.97 cost the
+#: western plates 2-4 points of recall, so the bar stays at 0.99.
+CELL_MERGE_OFFLIST = 0.99
 
 #: share of plates with 1 / 2 / 3 / 4 dishes during training
 SINGLE_MIX = (0.25, 0.35, 0.28, 0.12)
@@ -571,6 +585,30 @@ def detect_parts(
     return parts_from_indices(picked, class_names, zh_table, kcal_table, portion_table)
 
 
+def without_offlist(
+    picked: Sequence[Tuple[int, float]],
+    class_names: Sequence[str],
+    offlist: float | None,
+    offlist_bar: float,
+) -> List[Tuple[int, float]]:
+    """Drop every western part when the canteen head says the dish is off-list.
+
+    The tray head's western half is 20 Food-101 dishes; a canteen photograph of
+    something that is *not* on its list has no right answer there, so the
+    closest western dish is what it offers (pizza for mapo tofu).  The canteen
+    head knows the case: its other_cn bucket fires when the picture is Chinese
+    food outside the menu, which is exactly "there is no western dish here to
+    name".  Only the western parts go -- a canteen one it did name (rice,
+    tomato and egg) stays, because a real canteen tray can hold both.
+    """
+    if offlist is None or float(offlist) < offlist_bar:
+        return list(picked)
+    return [
+        (i, score) for i, score in picked
+        if PLATE_CUISINE.get(class_names[i], "western") != "western"
+    ]
+
+
 def merge_cell_parts(
     whole_probs,
     cell_probs,
@@ -581,6 +619,8 @@ def merge_cell_parts(
     min_prob: float = MIN_PART_PROB,
     cell_bar: float = CELL_MERGE_BAR,
     base_keep: float = CELL_MERGE_BASE,
+    offlist: float | None = None,
+    offlist_bar: float = CELL_MERGE_OFFLIST,
 ) -> List[Tuple[int, float]]:
     """Parts of a compartmented tray: the cells when they out-vote the frame.
 
@@ -594,12 +634,25 @@ def merge_cell_parts(
 
     Measured with results/_merge_verify.py (this exact function, over 200
     synthetic 3-4 dish trays, 200 western plates, 200 canteen plates, the
-    17-photo gallery and 600 single-dish plates): exact-match 6.5 -> 14.5 % on
-    the trays, 18.5 -> 20.5 on the canteen plates, 11.8 -> 35.3 % on the
+    17-photo gallery and 600 single-dish plates): exact-match 6.5 -> 15.0 % on
+    the trays, 20.5 -> 26.5 on the canteen plates, 11.8 -> 35.3 % on the
     gallery, 17.5 -> 17.0 on the western plates (half a plate, and the trays are
     the thing being fixed), and the single-dish plates did not move at all --
-    the guard above is what keeps them out.  Below a bar of 0.45 the cells
-    start inventing western dishes, which is why the bar is not lowered further.
+    the guards above are what keep them out.  Below a bar of 0.45 the frame and
+    the cells stop being two readings of the same plate, which is why the bar
+    is not lowered further.
+
+    The cuisine guard is what a canteen photograph of a canteen dish needed:
+    without it a 2x2 crop that happened to look like pizza or a hot dog could
+    answer a mapo-tofu photo in western terms (results/_shot_all_probe.py).
+
+    ``offlist`` is that photograph's canteen score for "other Chinese, not on
+    the menu" (see :data:`CELL_MERGE_OFFLIST`).  The guard above only stops the
+    *cells* from inventing a western dish; the frame itself still answers pizza
+    for mapo tofu (0.75, over its own cut-off), so once the canteen head is sure
+    the dish is off-list the western parts go from the merged reading too --
+    the frame's as well as the cells'.  ``None`` means the canteen head is not
+    loaded, and then nothing is dropped.
     """
     class_names = list(class_names)
     whole = np.asarray(whole_probs, dtype=float).ravel()
@@ -610,6 +663,12 @@ def merge_cell_parts(
     base = order_parts(whole, class_names, threshold=threshold,
                        class_thresholds=class_thresholds,
                        max_parts=max_parts, min_prob=min_prob)
+    #: a frame that only ever named canteen dishes must not come back with a
+    #: western one because some 2x2 crop of it looked like one; the frame is the
+    #: reading that knows what the whole plate is
+    base_western = any(
+        PLATE_CUISINE.get(class_names[i], "western") == "western" for i, _ in base
+    )
     from_cells: List[Tuple[int, float]] = []
     for row in cells:
         i = int(row.argmax())
@@ -619,15 +678,22 @@ def merge_cell_parts(
         cut = cell_bar
         if class_thresholds:
             cut = max(cut, float(class_thresholds.get(name, 0.0)))
-        if row[i] >= cut:
-            from_cells.append((i, float(row[i])))
+        if row[i] < cut:
+            continue
+        if not base_western and PLATE_CUISINE.get(name, "western") == "western":
+            continue
+        from_cells.append((i, float(row[i])))
+    # the off-list rule is applied to the answer the caller is about to show,
+    # not to the two readings: an off-list canteen dish can clear its western
+    # cut-off in the frame alone (mapo tofu -> pizza 0.75), so filtering only
+    # the cells would leave the wrong part standing
     if len(base) < 2 or len(from_cells) < 2:
-        return base
+        return without_offlist(base, class_names, offlist, offlist_bar)[:max_parts]
     got = list(from_cells)
     for i, _ in base:
         if not any(i == j for j, _ in got) and whole[i] >= base_keep:
             got.append((i, float(whole[i])))
-    return got[:max_parts]
+    return without_offlist(got, class_names, offlist, offlist_bar)[:max_parts]
 
 
 # --------------------------------------------------------------------------- #

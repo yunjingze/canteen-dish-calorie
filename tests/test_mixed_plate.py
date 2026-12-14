@@ -268,6 +268,65 @@ class CellMergeTest(unittest.TestCase):
         self.assertFalse(out["cell_merge"])
         self.assertEqual([p["class"] for p in out["parts"]], ["tomato_egg"])
 
+    def test_a_canteen_frame_never_gets_a_western_cell_answer(self):
+        # a mapo-tofu photo: the frame names canteen dishes, and a 2x2 crop that
+        # happened to look like pizza must not be allowed to answer it
+        whole = menu({"tomato_egg": 0.74, "dry_fried_beans": 0.61})
+        cells = self._cells([("pizza", 0.98), ("hot_dog", 0.97),
+                            ("rice", 0.66), ("stir_fried_greens", 0.55)])
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", cell_probs=cells)
+        classes = [p["class"] for p in out["parts"]]
+        self.assertNotIn("pizza", classes)
+        self.assertNotIn("hot_dog", classes)
+        self.assertTrue(all(p["cuisine"] == "canteen" for p in out["parts"]))
+
+    def test_a_western_frame_still_takes_western_cells(self):
+        whole = menu({"hamburger": 0.99, "steak": 0.62})
+        cells = self._cells([("french_fries", 0.88), ("ramen", 0.30),
+                            ("sweet_sour_ribs", 0.70), ("grilled_salmon", 0.42)])
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", cell_probs=cells)
+        classes = [p["class"] for p in out["parts"]]
+        self.assertIn("french_fries", classes)
+        self.assertIn("hamburger", classes)
+
+    def test_the_canteen_head_drops_the_western_parts_of_an_off_list_dish(self):
+        # a mapo-tofu photo: the frame *itself* answers pizza, over its own
+        # cut-off, so dropping only the cell side would leave the wrong part
+        whole = menu({"pizza": 0.75, "donuts": 0.27})
+        cells = self._cells([("pizza", 0.92), ("hot_dog", 0.90),
+                             ("donuts", 0.20), ("lasagna", 0.18)])
+        with _State(MENU_CLASS_NAMES):
+            off = A.mixed_payload(whole, source="unit-test", cell_probs=cells,
+                                  offlist_prob=0.9995)
+            near = A.mixed_payload(whole, source="unit-test", cell_probs=cells,
+                                   offlist_prob=0.98)
+        self.assertEqual(off["parts"], [])
+        self.assertAlmostEqual(off["offlist_prob"], 0.9995)
+        self.assertIn("清单外", off["note"])
+        self.assertEqual([p["class"] for p in near["parts"]], ["pizza"])
+
+    def test_an_off_list_score_keeps_the_canteen_part_it_did_name(self):
+        # rice is on the 41-dish list; only the western half is guesswork
+        whole = menu({"rice": 0.93, "pizza": 0.61})
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", offlist_prob=0.995)
+        self.assertEqual([p["class"] for p in out["parts"]], ["rice"])
+
+    def test_no_canteen_score_leaves_every_part_alone(self):
+        whole = menu({"pizza": 0.75})
+        with _State(MENU_CLASS_NAMES):
+            out = A.mixed_payload(whole, source="unit-test", offlist_prob=None)
+        self.assertEqual([p["class"] for p in out["parts"]], ["pizza"])
+        self.assertIsNone(out["offlist_prob"])
+
+    def test_the_off_list_score_is_absent_without_a_canteen_head(self):
+        if A._state.get("cn_model") is not None:
+            self.skipTest("this box has the canteen head loaded")
+        from PIL import Image
+        self.assertIsNone(A.mixed_offlist_prob(Image.new("RGB", (16, 16))))
+
     def test_cells_under_the_bar_leave_the_frame_alone(self):
         whole = menu({"tomato_egg": 0.97, "braised_chicken": 0.66})
         cells = self._cells([("rice", 0.44), ("pepper_pork", 0.40),

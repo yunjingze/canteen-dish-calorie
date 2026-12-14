@@ -49,6 +49,7 @@ from .data import IMAGENET_MEAN, IMAGENET_STD, IMG_SIZE
 from .mixed import (
     CELL_MERGE_BAR,
     CELL_MERGE_BASE,
+    CELL_MERGE_OFFLIST,
     DETECT_THRESHOLD,
     MAX_PARTS,
     MIN_PART_PROB,
@@ -57,6 +58,7 @@ from .mixed import (
     order_parts,
     parts_from_indices,
     plate_totals,
+    without_offlist,
 )
 from .models import build_model
 from .plate_classes import (
@@ -1226,8 +1228,36 @@ def infer_mixed_cells(img: Image.Image, rows: int = TRAY_ROWS, cols: int = TRAY_
     return probs[0], probs[1:]
 
 
+@torch.no_grad()
+def mixed_offlist_prob(img: Image.Image) -> float | None:
+    """The canteen head's "other Chinese, not on the 41-dish list" score.
+
+    The tray head is half western dishes, so a canteen photo of something
+    outside the list has no right answer in the half that fires: mapo tofu came
+    back as pizza and a hot dog.  The canteen head names the case outright, and
+    this is the score mixed_payload drops the western parts on.
+
+    Six views, not the centre crop alone: on the single view the real four-cell
+    tray photo scores 0.995 for other_cn and would lose its reading, while the
+    fused six-view posterior keeps it at 0.983 (results/_offlist_sweep.py).  Costs one
+    canteen reading (about 31 ms on the laptop GPU) on top of the two the
+    payload already needs; None -- no drop -- when no canteen head is loaded.
+    """
+    if _state.get("cn_model") is None:
+        return None
+    other_index = _state.get("cn_other_index")
+    if other_index is None:
+        # a canteen head without the catch-all bucket cannot say "off-list"
+        return None
+    # the fused six-view posterior, i.e. the same number the sweep calibrated:
+    # taking the maximum over the six views instead would be a different (and
+    # higher) score, and the bar was not fitted on it
+    _views, fused = analyse_cn(img)
+    return float(np.asarray(fused).ravel()[int(other_index)])
+
+
 def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth=None, scope=None,
-                  cell_probs=None):
+                  cell_probs=None, offlist_prob=None):
     portion = str(portion or "normal").strip().lower()
     threshold = float(_state.get("mixed_threshold", DETECT_THRESHOLD))
     class_thresholds = _state.get("mixed_class_thresholds") or {}
@@ -1240,6 +1270,11 @@ def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth
     # than one dish (mixed.merge_cell_parts has the measured trade-off).  A
     # single array still means "read the frame only", so every old caller and
     # every test that passes one array keeps its exact behaviour.
+    # The canteen head's "outside the 41-dish list" score, when the caller could
+    # compute it (it costs one canteen reading), is what turns a canteen photo of
+    # an off-list dish from pizza and a hot dog into an honest "no dish here".
+    # A western-only deployment has no canteen head and passes None: nothing is
+    # dropped then, so old behaviour is unchanged.
     base = order_parts(
         probs,
         names,
@@ -1248,6 +1283,7 @@ def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth
         max_parts=MAX_PARTS,
         min_prob=MIN_PART_PROB,
     )
+    base = without_offlist(base, names, offlist_prob, CELL_MERGE_OFFLIST)
     picked = base
     cell_merge = False
     if cell_probs is not None:
@@ -1261,7 +1297,10 @@ def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth
             min_prob=MIN_PART_PROB,
             cell_bar=CELL_MERGE_BAR,
             base_keep=CELL_MERGE_BASE,
+            offlist=offlist_prob,
+            offlist_bar=CELL_MERGE_OFFLIST,
         )
+        picked = without_offlist(picked, names, offlist_prob, CELL_MERGE_OFFLIST)
         cell_merge = picked != base
     parts = parts_from_indices(picked, names, zh, kcal, grams_table)
     for part in parts:
@@ -1284,7 +1323,10 @@ def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth
     if cell_merge:
         note = ("这是一份分格托盘：整张照片和四个格子各读了一遍，格子给出的菜更可信，"
                 "所以按格报；每部分的克数是按食堂常见份量估的，可以单独改。")
-    if not parts:
+    if not parts and offlist_prob is not None and float(offlist_prob) >= CELL_MERGE_OFFLIST:
+        note = ("食堂这边认不出清单里的菜：它更像清单外的中餐（不在这 41 道里），"
+                "所以不硬套西餐名字。切到「单菜识别」能看到它的近邻菜。")
+    elif not parts:
         note = "没有哪一样菜的得分过线：可能是一道菜为主，也可能是清单外的菜。换个角度再拍一张，或切到「单菜识别」。"
     if scope and scope.get("not_food"):
         # Naming parts on a napkin or a menu board is the exact false positive
@@ -1301,6 +1343,7 @@ def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth
         "min_prob": MIN_PART_PROB,
         "max_parts": MAX_PARTS,
         "cell_merge": cell_merge,
+        "offlist_prob": None if offlist_prob is None else float(offlist_prob),
         "class_thresholds": class_thresholds,
         "scope": scope,
         "parts": parts,
@@ -2036,7 +2079,7 @@ def mixed_predict_sample(name: str, portion: str = "normal"):
     whole, cells = infer_mixed_cells(img)
     return mixed_payload(whole, source=name, portion=portion,
                          truth=mixed_truth(name), scope=_packaging_scope(img),
-                         cell_probs=cells)
+                         cell_probs=cells, offlist_prob=mixed_offlist_prob(img))
 
 
 @app.post("/api/mixed/predict")
@@ -2053,8 +2096,10 @@ async def mixed_predict(file: UploadFile = File(...), portion: str = "normal"):
     except Exception:
         return JSONResponse({"error": UNREADABLE_IMAGE}, status_code=400)
     whole, cells = await run_in_threadpool(infer_mixed_cells, img)
+    offlist = await run_in_threadpool(mixed_offlist_prob, img)
     return mixed_payload(whole, source=file.filename or "upload", portion=portion,
-                         scope=_packaging_scope(img), cell_probs=cells)
+                         scope=_packaging_scope(img), cell_probs=cells,
+                         offlist_prob=offlist)
 
 
 @app.post("/api/tray/predict")
