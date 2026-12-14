@@ -430,3 +430,13 @@ E:\项目作业\food_project\
 - **验证**：17 张示例盘平均 F1 base .590 / merged .694 / refined .708，整盘正确 2 / 5 / 6；8 张真实托盘（41 类管线）P/R/F1 0.364/0.400/0.381 → 0.455/0.500/0.476（空盘 005/007 仍有误报）；截图紧裁图一 fries .994 + wings .565、图二 fries .968 + steak .932；用户反馈原图 20261214-220113 / 20261214-221142 均返回 fries+steak（.974/.957 与 .991/.934）；重启服务（pid 3948，health ok / mixed 41 / cn 21）后复测图一 1.04 s、图二 0.36 s，real_tray 0.31 s 仍是 rice .988 / farmhouse_pork .671 / tomato_egg .97。
 - **演示基线**：`scripts/check_demo_shots.py --update` 只有 10_mixed_burger_fries 漂移（汉堡 .887→.995、plate_kcal 1520→1040），更新后 11 shots match；docs/现场演示步骤.md 与 docs/演示视频分镜.md 的 10 号镜头改为成功案例（汉堡 99.5 + 薯条 74.4 = 770–1040 kcal / 300 g），README §5.3 补区域复核规则与真实盘数字。
 - **提交**：1af59a6（7 files +216/−18，push origin/main）。
+
+## 32. 第二十九轮：区域复核加整帧置信守卫，守住单菜与真实拼盘（2026-12-14）
+
+- **起因**：用户反馈「目前其它的测试集也出现过类似的问题，请帮我提高它们的识别率」。第二十八轮区域复核在 300 张西餐单菜（west_single）上把高置信炒饭等单菜用半图窗口拆成多道菜：F1/整盘正确从 base 83.90/76.00 跌到 81.43/67.33；同时离单守门在 80 张真实食堂照拼盘上把 6 盘西餐盘误删（off≥0.99），让 base F1 掉到 41.97。
+- **离线选型**（`results/_eval_region_v2.py`、`_eval_region_v3.py`、`_eval_region_v4.py`、`_eval_region_v4b.py`，日志同名 .log）：测试跳过高置信单样、弱原判区域 top 同类不拆、整帧单菜 top-1 置信门（whole_lim）。whole_lim=0.40/0.50/0.60/0.70/0.80 的 micro-exact 为 45.57/45.49/45.64/45.72/45.64；为保住真实牛排+薯条反馈原图 20261214-220113（整帧单菜 top-1=0.919，混合头只报牛排 0.999），最终取 0.95：tray34 62.11/15.00、west23 62.88/22.50、cn23 68.58/26.50、gallery 71.64/35.29、west_single 84.05/74.00、cn_single 83.12/74.33、real80 56.10/12.50，micro-exact 45.41（不加守卫 44.02）。
+- **改动**：`src/foodcls/mixed.py` 新增 `REGION_WHOLE_BAR=0.95`，`refine_with_region_parts` 增加 `whole_confidence` / `whole_bar` 参数；单样 ≥0.65 且整帧单菜置信 ≥0.95 时返回 None，弱原判（<0.65）且区域 top 类 == 原判类也返回 None。`src/foodcls/app.py` 的 `infer_mixed_regions` 改为同时返回整帧 top-1 置信，`mixed_payload` 新增 `region_whole_prob` 并在 `/api/mixed/predict` 与 `mixed_predict_sample` 接线。
+- **测试**：RegionRefinementTest 9 例（新增 3 例：高置信单菜不拆、整帧 0.919 仍可补薯条、弱原判区域 top 同类不拆）；`python -m pytest tests -q` → **169 passed, 1 warning in 11.53s**（results/_pytest_v4b.log）。
+- **验证**：重启服务（pid 4116，health ok / mixed 41 / cn 21）；活服务实测截图紧裁 鸡翅+薯条 fries .994 + chicken_wings .565，牛排+薯条 fries .968 + steak .932；反馈原图 20261214-220113 fries .974 + steak .957、20261214-221142 steak .991 + fries .934；demo 10 汉堡 .995 + 薯条 .744（region_merge True），demo 11、real_tray 不变；`scripts/check_demo_shots.py` 11 shots match。
+- **未修**：离单守门（other_cn≥0.99 删西餐）在真实西餐盘上的误删仍是 80 真实盘上的主要损失（6 盘）；OOD 中餐探针表明不能简单按 wide top-1 放宽，本轮未改守门。
+- **提交**：0e7b21b（app.py / mixed.py / tests / README.md）；本记录与 HANDOFF 为后续文档提交。
