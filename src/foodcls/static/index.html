@@ -144,6 +144,12 @@
   .part-ctl input:focus{outline:none;border-color:#b9cdfb;box-shadow:0 0 0 3px rgba(47,109,246,.12)}
   .part-ctl .pkcal{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap}
   .part-ctl .pkcal b{color:#e0562a;font-size:14px}
+  .tray-cell{position:relative;padding-top:16px}
+  .tray-cell .cell-tag{position:absolute;top:-1px;left:14px;transform:translateY(-50%);
+    background:#fff;border:1px solid var(--line);border-radius:999px;padding:1px 9px;
+    font-size:11px;color:#5b6577;font-weight:600}
+  .tray-cell.top .cell-tag{background:#eef4ff;border-color:#c8dafd;color:var(--brand)}
+  .tray-cell .cell-hint{margin-top:8px;font-size:11.5px;color:var(--muted)}
   .total-card{margin-top:4px;border:1px solid #c8dafd;border-radius:16px;padding:14px 16px;
               background:linear-gradient(135deg,#f5f8ff,#fff)}
   .total-card .tl{font-size:12px;color:var(--muted);letter-spacing:.5px}
@@ -220,6 +226,7 @@
     <div class="modes" id="modeSeg">
       <button data-mode="single" class="on">单菜识别</button>
       <button data-mode="mixed" id="modeMixed" disabled>混合餐盘 · 多标签</button>
+      <button data-mode="tray" id="modeTray" disabled>分格托盘 · 逐格识别</button>
       <button data-mode="wide" id="modeWide" disabled>全部菜系 · 更多菜品</button>
       <button data-mode="cn" id="modeCn" disabled>食堂家常菜 · 20 道</button>
     </div>
@@ -299,7 +306,8 @@ let CN_N = 20;           // the canteen head's class count, likewise from /api/h
 let portion = "normal";
 let userGrams = null;
 let mode = "single";          // "single" | "mixed" | "wide" | "cn"
-let mixedParts = [];          // parts on the current tray, with the user's portion/weight
+let mixedParts = [];          // parts on the current plate, with the user's portion/weight
+let trayParts = [];           // one entry per recognised compartment of a tray
 
 const PORTS = ["small", "normal", "large"];
 
@@ -354,8 +362,9 @@ function rescale(it, scale){
 let fbClasses = {};      // per mode: the 20 classes, the 116, or the mixed list
 async function ensureFbClasses(kind){
   if(fbClasses[kind]) return fbClasses[kind];
+  // the tray tab speaks the canteen menu (rice included), so it shares that list
   const url = kind === "wide" ? "/api/wide/classes"
-            : kind === "cn" ? "/api/cn/classes" : "/api/classes";
+            : (kind === "cn" || kind === "tray") ? "/api/cn/classes" : "/api/classes";
   try{
     const res = await fetch(url);
     const data = await readJson(res);
@@ -383,7 +392,7 @@ function mountFeedback(wrap, data, kind){
   // every mode collects corrections: the 20-class model, the 116-class one, and
   // the tray model (where the user may name several dishes at once)
   kind = kind || mode;
-  const multi = kind === "mixed";
+  const multi = kind === "mixed" || kind === "tray";
   const has = data.top3 && data.top3.length;
   const top1 = has ? data.top3[0]["class"] : "";
   const guessed = multi ? (data.parts || []).map(p => p["class"]).join(";") : top1;
@@ -620,6 +629,7 @@ async function readJson(res){
 }
 
 async function predictFile(file){
+  if(mode === "tray") return predictTrayFile(file);
   if(mode === "mixed") return predictMixedFile(file);
   if(mode === "wide") return predictWideFile(file);
   if(mode === "cn") return predictCnFile(file);
@@ -640,6 +650,7 @@ async function predictFile(file){
 }
 
 async function predictSample(name){
+  if(mode === "tray") return predictTraySample(name);
   if(mode === "mixed") return predictMixedSample(name);
   if(mode === "wide") return predictWideSample(name);
   if(mode === "cn") return predictCnSample(name);
@@ -847,6 +858,169 @@ function renderMixed(data){
   mountFeedback(wrap, data, "mixed");
 }
 
+// ---------------------------------------------------------------------------
+// Compartmented trays: the same 2x2 cut the server makes, one part per cell
+// ---------------------------------------------------------------------------
+async function predictTrayFile(file){
+  if(!file.type.startsWith("image/")){ showError("请选择图片文件（JPG / PNG）"); return; }
+  lastSource = {kind:"file", file};
+  const fd = new FormData();
+  fd.append("file", file);
+  setStatus("逐格识别中…");
+  const t0 = performance.now();
+  try {
+    const res = await fetch("/api/tray/predict", {method:"POST", body:fd});
+    const data = await readJson(res);
+    setStatus("完成 · 本地推理 " + ((performance.now()-t0)/1000).toFixed(2) + " s");
+    renderTray(data);
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+async function predictTraySample(name){
+  lastSource = {kind:"sample", name};
+  setStatus("逐格识别中…");
+  const t0 = performance.now();
+  try {
+    const res = await fetch("/api/tray/predict_sample?name=" + encodeURIComponent(name));
+    const data = await readJson(res);
+    setStatus("完成 · 本地推理 " + ((performance.now()-t0)/1000).toFixed(2) + " s");
+    renderTray(data);
+    showPreview("/api/tray/sample_image?name=" + encodeURIComponent(name));
+    currentName = name;
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+// One card per compartment: what was named there, how sure, and the two ways to
+// correct the weight.  Cells the head could not name still get a card, because
+// "this corner has a dish I cannot name" is information the user needs.
+function trayCellRow(cell, part, i, calc){
+  const div = document.createElement("div");
+  div.className = "item tray-cell" + (part ? " top" : "");
+  const pct = (cell.prob * 100).toFixed(1);
+  const head = part
+    ? '<span class="zh">' + part.zh + '</span><span class="en">' + part["class"] + '</span>'
+    : (cell.off_menu
+        ? '<span class="zh">清单外的菜</span><span class="en">off-menu</span>'
+        : '<span class="zh">没把握</span><span class="en">unsure</span>');
+  const label = '<div class="cell-tag">' + (cell.corner || ("第 " + (i + 1) + " 格")) + '</div>';
+  const alts = (cell.alternatives || []).slice(0, 3)
+    .map(a => a.zh + " " + (a.prob * 100).toFixed(0) + "%").join(" · ");
+  if (!part){
+    return div.innerHTML = label +
+      '<div class="res-head">' + head + '</div>' +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="meta"><span>' +
+        (cell.off_menu ? '这一格像是菜单以外的菜（得分 ' + pct + '%）'
+                       : '这一格没把握（最高只有 ' + pct + '%）') +
+      '</span><span>候选 ' + (alts || '无') + '</span></div>' +
+      '<div class="cell-hint">这一格不参与合计；把镜头对准它重拍，或者换到「单菜识别」自己看。</div>', div;
+  }
+  const segs = PORTS.map(k =>
+    '<button data-port="' + k + '"' + (k === "normal" ? ' class="on"' : '') + '>' + PLABEL[k] + '</button>'
+  ).join("");
+  div.innerHTML = label +
+    '<div class="res-head">' + head + '</div>' +
+    '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+    '<div class="meta"><span>这一格最像的菜</span><span>' + pct + '%</span></div>' +
+    '<div class="part-ctl">' +
+      '<span class="seg" data-i="' + i + '">' + segs + '</span>' +
+      '<input class="pgrams" data-i="' + i + '" type="number" min="10" max="2000" step="10" ' +
+        'inputmode="numeric" placeholder="克数(自动)">' +
+      '<span class="unit">g</span>' +
+      '<span class="pkcal" id="pk' + i + '">' + kcalText(calc.kcal_low, calc.kcal_high, calc.grams) + '</span>' +
+    '</div>' + brandLine(part);
+  return div;
+}
+
+function renderTray(data){
+  lastData = data;
+  trayParts = (data.parts || []).map(p => Object.assign({}, p, {portion: "normal", grams: null}));
+  const wrap = $("#results");
+  wrap.innerHTML = "";
+  const title = $("#resTitle");
+  if (title) title.textContent = "2. 逐格识别结果";
+  if (data.scope && data.scope.packaging) {
+    wrap.insertAdjacentHTML("beforeend",
+      '<div class="scope-warn"><b>包装食品照</b>：' + (data.scope.message || '这不是餐盘里的菜。') + '</div>');
+    mountFeedback(wrap, data, "tray");
+    return;
+  }
+  if (data.scope && data.scope.not_food) {
+    wrap.insertAdjacentHTML("beforeend",
+      '<div class="scope-warn"><b>画面里没有菜</b>：' + (data.scope.message || '') + '</div>');
+    mountFeedback(wrap, data, "tray");
+    return;
+  }
+  if(data.truth && data.truth.zh && data.truth.zh.length){
+    wrap.insertAdjacentHTML("beforeend",
+      '<div class="truth">示例真值：' + data.truth.zh.join(" + ") + '</div>');
+  }
+  if(!trayParts.length){
+    wrap.insertAdjacentHTML("beforeend",
+      '<div class="scope-warn"><b>四格都没有过线的菜</b>：可能这盘不在食堂菜单里，' +
+      '也可能是角度或光线问题。换一个角度重拍，或切到「单菜识别」自己看。</div>');
+    wrap.insertAdjacentHTML("beforeend",
+      '<div class="note">' + (data.note || '') + '</div>');
+    mountFeedback(wrap, data, "tray");
+    return;
+  }
+  const list = document.createElement("div");
+  list.id = "trayList";
+  wrap.appendChild(list);
+  // parts carry the cell id, so a card knows which compartment it belongs to even
+  // when an earlier cell was skipped
+  const byCell = {};
+  trayParts.forEach((p, i) => { byCell[p.cell || ("#" + i)] = i; });
+  const calcs = {};
+  (data.plate.parts || []).forEach((r, i) => { calcs[i] = r; });
+  (data.cells || []).forEach((cell, i) => {
+    const idx = byCell[cell.cell];
+    const part = idx == null ? null : trayParts[idx];
+    list.appendChild(trayCellRow(cell, part, idx == null ? i : idx,
+                                 (idx == null ? null : calcs[idx]) || {kcal_low: 0, kcal_high: 0, grams: 0}));
+  });
+  const card = document.createElement("div");
+  card.className = "total-card";
+  card.id = "totalCard";
+  card.innerHTML = totalHtml(data.plate.total, trayParts.length);
+  wrap.appendChild(card);
+  const thr = Number(data.threshold != null ? data.threshold : 0.30);
+  wrap.insertAdjacentHTML("beforeend",
+    '<div class="note">读法：按 2×2 把画面拆成四格，每格交给食堂菜模型单独判，得分至少 ' +
+    (thr * 100).toFixed(0) + '% 才算认出；「清单外的菜」门槛是 ' +
+    (Number(data.other_floor) * 100).toFixed(0) + '%。' + (data.note || '') + '</div>');
+  mountFeedback(wrap, data, "tray");
+}
+
+function recalcTray(){
+  clearTimeout(recalcTimer);
+  recalcTimer = setTimeout(async () => {
+    const seq = ++recalcSeq;
+    const body = {
+      portion: "normal",
+      parts: trayParts.map(p => ({ "class": p["class"], prob: p.prob, portion: p.portion,
+                                   grams: p.grams, cell: p.cell, corner: p.corner }))
+    };
+    try {
+      const res = await fetch("/api/tray/total", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+      });
+      const data = await readJson(res);
+      if(seq !== recalcSeq || mode !== "tray") return;
+      data.parts.forEach((r, i) => {
+        const el = document.getElementById("pk" + i);
+        if(el) el.innerHTML = kcalText(r.kcal_low, r.kcal_high, r.grams);
+      });
+      const card = document.getElementById("totalCard");
+      if(card) card.innerHTML = totalHtml(data.total, data.parts.length);
+    } catch (err) { /* keep the last good numbers */ }
+  }, 120);
+}
+
 let recalcTimer = null;
 let recalcSeq = 0;
 function recalcMixed(){
@@ -873,34 +1047,49 @@ function recalcMixed(){
   }, 120);
 }
 
+// both multi-part tabs (the plate and the compartmented tray) let the user set a
+// portion or type a weight per part; only the list and the endpoint differ
+function partsOfMode(){
+  if(mode === "mixed") return mixedParts;
+  if(mode === "tray") return trayParts;
+  return null;
+}
+
+function recalcParts(){
+  if(mode === "tray") recalcTray();
+  else recalcMixed();
+}
+
 $("#results").addEventListener("click", (e) => {
-  if(mode !== "mixed") return;
+  const parts = partsOfMode();
+  if(!parts) return;
   const btn = e.target.closest(".seg button[data-port]");
   if(!btn) return;
   const seg = btn.parentElement;
   const i = Number(seg.dataset.i);
-  if(!mixedParts[i]) return;
-  mixedParts[i].portion = btn.dataset.port;
-  mixedParts[i].grams = null;                 // a portion choice clears the typed weight
+  if(!parts[i]) return;
+  parts[i].portion = btn.dataset.port;
+  parts[i].grams = null;                      // a portion choice clears the typed weight
   const input = document.querySelector('.pgrams[data-i="' + i + '"]');
   if(input) input.value = "";
   [...seg.children].forEach(b => b.classList.toggle("on", b === btn));
   seg.classList.remove("dim");
-  recalcMixed();
+  recalcParts();
 });
 
 $("#results").addEventListener("input", (e) => {
-  if(mode !== "mixed") return;
+  const parts = partsOfMode();
+  if(!parts) return;
   if(!e.target.classList.contains("pgrams")) return;
   const i = Number(e.target.dataset.i);
-  if(!mixedParts[i]) return;
+  if(!parts[i]) return;
   const raw = e.target.value.trim();
   const g = Number(raw);
-  mixedParts[i].grams = (raw === "" || !Number.isFinite(g) || g <= 0)
+  parts[i].grams = (raw === "" || !Number.isFinite(g) || g <= 0)
     ? null : Math.min(2000, Math.max(10, Math.round(g)));
   const seg = e.target.closest(".part-ctl").querySelector(".seg");
-  if(seg) seg.classList.toggle("dim", mixedParts[i].grams != null);
-  recalcMixed();
+  if(seg) seg.classList.toggle("dim", parts[i].grams != null);
+  recalcParts();
 });
 
 $("#portionSeg").addEventListener("click", (e) => {
@@ -985,12 +1174,14 @@ $("#btnRandom").addEventListener("click", () => {
   // each mode has its own gallery and its own sample endpoint; mixing them up
   // sends a 20-class file name to the 116-class route, which always 404s.
   const pool = mode === "mixed" ? (window.__mixed || [])
+             : mode === "tray" ? (window.__tray || [])
              : mode === "wide" ? (window.__wide || [])
              : mode === "cn" ? (window.__cn || [])
              : (window.__samples || []);
   if(!pool.length) return;
   const s = pool[Math.floor(Math.random()*pool.length)];
-  if(mode === "mixed") predictMixedSample(s.name);
+  if(mode === "tray") predictTraySample(s.name);
+  else if(mode === "mixed") predictMixedSample(s.name);
   else if(mode === "wide") predictWideSample(s.name);
   else if(mode === "cn") predictCnSample(s.name);
   else predictSample(s.name);
@@ -1023,6 +1214,22 @@ function loadThumbs(){
     });
     return;
   }
+  if(mode === "tray"){
+    $("#sampleTitle").textContent = "分格托盘示例（把真实托盘照放进 data/splits/tray/ 就会出现在这里）";
+    (window.__tray || []).forEach(s => {
+      const el = document.createElement("div");
+      el.className = "thumb";
+      el.title = s.zh || s.name;
+      el.innerHTML = '<img loading="lazy" src="/api/tray/sample_image?name=' + encodeURIComponent(s.name) + '">';
+      el.onclick = () => predictTraySample(s.name);
+      box.appendChild(el);
+    });
+    if(!(window.__tray || []).length){
+      box.innerHTML = '<div class="note">还没有托盘示例。真实托盘照不要放进混合餐盘的合成集：' +
+        '那是 384×384 的方形合成图，2×2 切会把它拦腰切断。</div>';
+    }
+    return;
+  }
   if(mode === "single"){
     $("#sampleTitle").textContent = "示例（未参与训练）";
     (window.__samples || []).forEach(s => {
@@ -1050,7 +1257,7 @@ function loadThumbs(){
 function setMode(next){
   mode = next;
   [...$("#modeSeg").children].forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
-  $("#singleCtl").style.display = mode === "mixed" ? "none" : "";
+  $("#singleCtl").style.display = (mode === "mixed" || mode === "tray") ? "none" : "";
   $("#results").innerHTML = "";
   mixedParts = [];
   lastData = null;
@@ -1059,16 +1266,20 @@ function setMode(next){
   setStatus(mode === "single" ? "等待图片…"
             : mode === "wide" ? "等待图片…（" + WIDE_N + " 类）"
             : mode === "cn" ? "等待图片…（" + CN_N + " 道食堂家常菜）"
+            : mode === "tray" ? "等待分格托盘图片…"
             : "等待混合餐盘图片…");
   const sub = $("#pageSub");
   if(sub) sub.textContent = mode === "wide"
     ? "Food-101 全类 + 中餐扩展（" + WIDE_N + " 类）· ResNet18 微调 · Top-3 菜品与粗略热量范围"
     : mode === "cn"
     ? "食堂家常菜 " + CN_N + " 道（CNFOOD-241 子集）· ResNet18 微调 · Top-3 菜品与粗略热量范围"
+    : mode === "tray"
+    ? "分格托盘 · 按 2×2 拆四格逐格识别 · 每格可改克数 · 合计为各格热量区间之和"
     : "Food-101 20 类子集 · ResNet18 微调 · Top-3 菜品与粗略热量范围";
   const sum = $("#scopeInfo summary");
   if(sum) sum.textContent = mode === "wide" ? "看看这 " + WIDE_N + " 类都是哪些菜"
                              : mode === "cn" ? "看看这 " + CN_N + " 道食堂家常菜都是哪些"
+                             : mode === "tray" ? "看看这 " + CN_N + " 道食堂家常菜（含米饭）都是哪些"
                              : "看看这 20 类都是哪些菜";
   classesLoaded = false;
   $("#classChips").innerHTML = "";
@@ -1089,8 +1300,9 @@ Promise.all([
   fetch("/api/mixed/samples").then(r=>r.json()).catch(()=>({samples:[], enabled:false})),
   fetch("/api/wide/samples").then(r=>r.json()).catch(()=>({samples:[], enabled:false})),
   fetch("/api/cn/samples").then(r=>r.json()).catch(()=>({samples:[], enabled:false})),
+  fetch("/api/tray/samples").then(r=>r.json()).catch(()=>({samples:[], enabled:false})),
   fetch("/api/health").then(r=>r.json()).catch(()=>({}))
-]).then(([single, mixed, wide, cn, health]) => {
+]).then(([single, mixed, wide, cn, tray, health]) => {
   if(health && health.wide_classes){ WIDE_N = health.wide_classes; }
   if(health && health.cn_classes){ CN_N = health.cn_classes; }
   if($("#modeWide")) $("#modeWide").textContent = "全部菜系 · " + WIDE_N + " 类";
@@ -1099,6 +1311,12 @@ Promise.all([
   window.__mixed = mixed.samples || [];
   window.__wide = wide.samples || [];
   window.__cn = cn.samples || [];
+  window.__tray = tray.samples || [];
+  if(tray.enabled){
+    $("#modeTray").disabled = false;
+  } else {
+    $("#modeTray").title = "食堂菜模型尚未训练完成";
+  }
   if(mixed.enabled){
     $("#modeMixed").disabled = false;
   } else {
@@ -1133,6 +1351,8 @@ Promise.all([
   if(ws && wide.enabled){ setMode("wide"); predictWideSample(ws); return; }
   const cs = params.get("csample");
   if(cs && cn.enabled){ setMode("cn"); predictCnSample(cs); return; }
+  const ts = params.get("tsample");
+  if(ts && tray.enabled){ setMode("tray"); predictTraySample(ts); return; }
   const q = params.get("sample");
   if(q) predictSample(q);
 });

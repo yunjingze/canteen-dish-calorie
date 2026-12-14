@@ -60,6 +60,19 @@ from .plate_classes import (
     PLATE_PORTION_G,
     PLATE_ZH,
 )
+from .tray import (
+    TRAY_COLS,
+    TRAY_KCAL_PER_100G,
+    TRAY_MIN_PROB,
+    TRAY_OTHER_FLOOR,
+    TRAY_PORTION_G,
+    TRAY_ROWS,
+    TRAY_ZH,
+    cell_boxes,
+    read_cells,
+    tray_note,
+    tray_parts,
+)
 from .foodgate import FoodGate
 from .packaging_head import PackagingHead, message as packaging_head_message
 from . import packaging
@@ -102,6 +115,11 @@ if not CN_CKPT.is_absolute():
     CN_CKPT = (ROOT / CN_CKPT).resolve()
 CN_SAMPLES = ROOT / "data/splits/cn241_full/test"
 MIXED_SAMPLES = ROOT / "data/splits/mixed"
+#: real compartmented trays for the tray tab.  The mixed gallery is made of
+#: square synthetic plates, which a 2x2 cut splits in half, so the tray tab
+#: ships no baked sample and lists whatever trays are dropped in here instead
+#: (the folder is gitignored: these are photos of someone's lunch).
+TRAY_SAMPLES = ROOT / "data/splits/tray"
 
 #: The single-dish tab serves a five-run ensemble, not one checkpoint.  All five
 #: are the same architecture and label space (20 Food-101 classes); their logits
@@ -1226,6 +1244,73 @@ def mixed_payload(probs: np.ndarray, source: str, portion: str = "normal", truth
     }
 
 
+@torch.no_grad()
+def infer_tray(img: Image.Image, rows: int = TRAY_ROWS, cols: int = TRAY_COLS):
+    """Score every compartment of a tray with the canteen head.
+
+    The tray head scores the whole frame, so a four-compartment tray comes back
+    as one dish.  Cutting the frame into a fixed grid and scoring each cell is
+    what makes four answers possible; the crop keeps 4 % of the compartment so
+    the rib stays in frame (a tight crop is what costs the head its accuracy:
+    1.6x zoom drops val top-1 88.3 -> 82.5, see results/_zoom_eval.py).
+    """
+    model = _state.get("cn_model")
+    if model is None:
+        raise RuntimeError("canteen model is not loaded")
+    device = _state["device"]
+    boxes = cell_boxes(img.width, img.height, rows=rows, cols=cols)
+    batch = []
+    for cell in boxes:
+        x = preprocess(img.crop(cell["box"])).to(device)
+        # same per-crop flip-TTA as the tray head: a half-full compartment is
+        # often only clear in one of the two orientations
+        batch.extend([x, torch.flip(x, dims=[3])])
+    if not batch:
+        return boxes, np.zeros((0, 0))
+    logits = model(torch.cat(batch, dim=0)).float()
+    temperature = max(float(_state.get("cn_temperature", 1.0)), 1e-3)
+    probs = torch.softmax(logits / temperature, dim=1)
+    probs = probs.view(len(boxes), 2, -1).max(dim=1).values.cpu().numpy()
+    return boxes, probs
+
+
+def tray_payload(boxes, probs, source: str, portion: str = "normal", truth=None, scope=None):
+    """Four-cell reading of a compartmented tray, one part per confident cell."""
+    portion = str(portion or "normal").strip().lower()
+    names = list(_state.get("cn_names") or [])
+    other_index = _state.get("cn_other_index")
+    cells = read_cells(probs, names, other_index=other_index, boxes=boxes)
+    parts = tray_parts(cells, portion=portion)
+    for part in parts:
+        part["cuisine"] = "canteen"
+        part["brand_refs"] = brands.refs_for_class(part["class"])
+    plate = plate_totals(parts, portion=portion, zh_table=TRAY_ZH,
+                         kcal_table=TRAY_KCAL_PER_100G,
+                         portion_table=TRAY_PORTION_G)
+    note = tray_note(cells, parts)
+    if scope and scope.get("not_food"):
+        cells = []
+        parts = []
+        plate = plate_totals([], portion=portion, zh_table=TRAY_ZH,
+                             kcal_table=TRAY_KCAL_PER_100G,
+                             portion_table=TRAY_PORTION_G)
+        note = ("这张照片里没找到菜：门控认为画面是菜单牌、饮料杯、包装袋或空盘一类的场景，"
+                "所以不按格子拆。把镜头对准托盘里的菜再拍一张。")
+    return {
+        "mode": "tray",
+        "source": source,
+        "threshold": TRAY_MIN_PROB,
+        "other_floor": TRAY_OTHER_FLOOR,
+        "rows": TRAY_ROWS,
+        "cols": TRAY_COLS,
+        "scope": scope,
+        "cells": cells,
+        "parts": parts,
+        "plate": plate,
+        "truth": truth,
+        "note": note,
+    }
+
 def mixed_truth(name: str):
     """True labels of a baked demo plate, when labels.json is present."""
     for item in _mixed_labels():
@@ -1445,7 +1530,7 @@ def _find_sample(name: str) -> Optional[Path]:
                 candidate = (root / cls / fname).resolve()
                 if candidate.parent == (root / cls).resolve() and candidate.is_file():
                     return candidate
-    for root in (SAMPLES, WIDE_SAMPLES, MIXED_SAMPLES, CN_SAMPLES):
+    for root in (SAMPLES, WIDE_SAMPLES, MIXED_SAMPLES, CN_SAMPLES, TRAY_SAMPLES):
         hit = _resolve_in(root, name)
         if hit is not None:
             return hit
@@ -1586,7 +1671,7 @@ async def feedback(
         )
     corrected = ";".join(parts)
     removed = ";".join(dropped)
-    mode = mode if mode in ("single", "wide", "mixed", "cn") else "single"
+    mode = mode if mode in ("single", "wide", "mixed", "cn", "tray") else "single"
 
     upload = file is not None and bool(file.filename)
     raw = b""
@@ -1832,7 +1917,15 @@ async def cn_predict(file: UploadFile = File(...), portion: str = "normal",
 
 
 def _packaging_scope(img: Image.Image) -> dict:
-    """Scope of the single-dish head, plus the packaging cue for the tray view."""
+    """Scope of the single-dish head, plus the packaging cue for the tray view.
+
+    The tray and mixed heads are independent of the single-dish one, so a run
+    that only loaded the canteen head (the test suite does exactly that) must not
+    be dragged into the ensemble here: with no narrow model there is nothing to
+    be "in scope" of, and the answer is honestly "unknown" rather than a crash.
+    """
+    if not _narrow_models():
+        return {"in_scope": None, "reason": "no single-dish head loaded"}
     views, fused, frames = analyse_full(img)
     pack = _state.get("packaging")
     scope = scope_of(views, fused, food_prob=_food_prob(frames),
@@ -1896,6 +1989,97 @@ async def mixed_predict(file: UploadFile = File(...), portion: str = "normal"):
                          scope=_packaging_scope(img))
 
 
+@app.post("/api/tray/predict")
+async def tray_predict(file: UploadFile = File(...), portion: str = "normal"):
+    """Four-compartment tray: one reading per cell instead of one for the plate."""
+    if _state.get("cn_model") is None:
+        return JSONResponse({"error": "食堂菜模型尚未训练完成"}, status_code=503)
+    raw = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(raw) > MAX_UPLOAD_BYTES:
+        return JSONResponse({"error": "图片过大，请上传 15 MB 以内的照片"}, status_code=413)
+    try:
+        img = read_image(raw)
+    except ImageTooLarge:
+        return JSONResponse({"error": "图片分辨率过高（超过 4000 万像素），请先缩小再上传"}, status_code=413)
+    except Exception:
+        return JSONResponse({"error": UNREADABLE_IMAGE}, status_code=400)
+    boxes, probs = await run_in_threadpool(infer_tray, img)
+    return tray_payload(boxes, probs, source=file.filename or "upload", portion=portion,
+                        scope=_packaging_scope(img))
+
+
+@app.get("/api/tray/samples")
+def tray_samples():
+    """Real trays dropped in by the operator; there is no baked gallery."""
+    items = []
+    if TRAY_SAMPLES.is_dir():
+        for path in sorted(TRAY_SAMPLES.glob("*.jpg")) + sorted(TRAY_SAMPLES.glob("*.png")):
+            items.append({"name": path.name, "zh": path.stem})
+    return {"samples": items, "enabled": _state.get("cn_model") is not None}
+
+
+@app.get("/api/tray/sample_image")
+def tray_sample_image(name: str):
+    path = (TRAY_SAMPLES / name).resolve()
+    if path.parent != TRAY_SAMPLES.resolve() or not path.is_file():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    return FileResponse(path)
+
+@app.get("/api/tray/predict_sample")
+def tray_predict_sample(name: str, portion: str = "normal"):
+    path = (TRAY_SAMPLES / name).resolve()
+    if path.parent != TRAY_SAMPLES.resolve() or not path.is_file():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    if _state.get("cn_model") is None:
+        return JSONResponse({"error": "食堂菜模型尚未训练完成"}, status_code=503)
+    with open(path, "rb") as fh:
+        img = read_image(fh.read())
+    boxes, probs = infer_tray(img)
+    return tray_payload(boxes, probs, source=name, portion=portion,
+                        truth=mixed_truth(name), scope=_packaging_scope(img))
+
+
+@app.post("/api/tray/total")
+async def tray_total(body: dict):
+    """Recompute one cell or the whole tray after the user edits a weight."""
+    default_portion = str(body.get("portion") or "normal")
+    names = list(_state.get("cn_names") or [])
+    parts = body.get("parts")
+    if not isinstance(parts, list):
+        return JSONResponse({"error": "parts 必须是数组"}, status_code=400)
+    rows = []
+    for item in parts:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("class", ""))
+        # rice and the 20 canteen dishes are the tray vocabulary; anything else
+        # (a western slug the user typed) has no canteen calorie row
+        if name not in names or name not in TRAY_KCAL_PER_100G:
+            continue
+        try:
+            prob = float(item.get("prob", 1.0))
+        except (TypeError, ValueError):
+            prob = 1.0
+        rows.append({
+            "class": name,
+            "prob": prob,
+            "portion": item.get("portion") or default_portion,
+            "grams": item.get("grams"),
+            "cell": item.get("cell"),
+            "corner": item.get("corner"),
+        })
+    if not rows:
+        return JSONResponse({"error": "没有可计算的菜品"}, status_code=400)
+    out = plate_totals(rows, portion=default_portion, zh_table=TRAY_ZH,
+                       kcal_table=TRAY_KCAL_PER_100G,
+                       portion_table=TRAY_PORTION_G)
+    # plate_totals() knows dishes, not compartments: put the grid back on its rows
+    # in the same order, so an edited weight still lands in the right cell
+    for row, src in zip(out["parts"], rows):
+        row["cell"] = src.get("cell")
+        row["corner"] = src.get("corner")
+    return out
+
 @app.post("/api/mixed/total")
 async def mixed_total(body: dict):
     """Recompute the per-part and total kcal after the user edits weights."""
@@ -1954,6 +2138,14 @@ def health():
         "mixed_threshold": _state.get("mixed_threshold", DETECT_THRESHOLD),
         "mixed_classes": len(mixed_names),
         "mixed_canteen_classes": max(0, len(mixed_names) - len(CLASS_NAMES)),
+        #: the tray view (tray.py) cuts the frame into a fixed grid and asks the
+        #: canteen head about each cell; it needs only the canteen model
+        "tray_enabled": _state.get("cn_model") is not None,
+        "tray_rows": TRAY_ROWS,
+        "tray_cols": TRAY_COLS,
+        "tray_classes": len(TRAY_KCAL_PER_100G),
+        "tray_min_prob": TRAY_MIN_PROB,
+        "tray_other_floor": TRAY_OTHER_FLOOR,
         "wide_enabled": _state.get("wide_model") is not None,
         "wide_arch": _state.get("wide_arch"),
         "wide_classes": WIDE_NUM_CLASSES,
