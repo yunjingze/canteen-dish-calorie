@@ -403,3 +403,14 @@ E:\项目作业\food_project\
 - **代码落地**：`src/foodcls/mixed.py` 新增 `without_offlist()` 与常量 `CELL_MERGE_OFFLIST`，`merge_cell_parts` 两个返回点都过它；`src/foodcls/app.py` 新增 `mixed_offlist_prob()`（无 cn 头返回 None）、`mixed_payload` 新增 `offlist_prob` 形参与 `offlist_prob` 键、note 新增「清单外」分支，两个端点都接上（predict 走线程池算它，sample 直接算）。
 - **测试**：tests/test_mixed_plate.py 的 CellMergeTest 新增 4 例——清单外删西餐（且 0.98 不删）、0.995 时保留食堂 part、None 时不删且 payload 的 offlist_prob 为 None、没有 cn 头时返回 None。全量 **156 passed, 1 warning in 9.56s**。
 - **文档**：README §5.3 新增两条（守门规则与为何六视图）；HANDOFF 表格 ② 行、服务 job、测试数、契约段（新增清单外守门一行）、复现命令同步；docs/演示视频分镜.md 与 docs/现场演示步骤.md 里 08 镜头的数字已过期（现在是空），留待下一轮统一重核（演示视频仍由用户自录）。
+## 29. 第二十六轮：页面恢复 Top-3 菜品与热量区间 + 论文同步 41 类/集成/守门（2026-12-14）
+
+- **需求**：用户要求页面展示 Top-3 菜品及热量区间并同步论文。
+- **根因**：`topk_with_calories` 的 `MIN_TOP_CONF=0.10` 把高置信样例的后两名过滤掉，所以旧截图一直只显示 TOP 1。
+- **改法**：`src/foodcls/calorie.py` 的 `topk_with_calories(..., min_conf=MIN_TOP_CONF)` 可传阈值；`src/foodcls/app.py` payload 的 cn/wide/single 三路传 `min_conf=0.0`（被接受回答永远 3 条），对 `not in_scope` 的结果仍按 `prob >= MIN_TOP_CONF` 过滤噪声（被拒识照片最高分不过 10% 时不列候选，空则 weight_source="portion"）；前端 `renderResults` 四档标签（较高置信 / 低置信·区间已放宽 / 概率很低·仅作参考 / 仅供参考）；README §5.7 文案同步。
+- **测试**：新增 `test_min_conf_zero_keeps_runner_ups`、`test_confident_answer_still_lists_three_cards`、`test_refusal_keeps_noise_out_of_the_cards`；**159 passed, 1 warning in 7.37 s**。
+- **活服务**：重启 job `pwsh-b49f5f52d5484a43`；`/api/cn/predict_sample?name=tomato_egg__0000.jpg` top3 3 条（0.9724 / 0.0048 / 0.0023），`hot_sour_potato__0000.jpg` 3 条；`/api/predict_sample?name=train_2-of-00008_1101544_ccp.jpg` 3 条。`scripts/check_demo_shots.py` 11 张 × 4 标签 all match（先因拒识图多出低概率卡片漂移，加 `not in_scope` 过滤后恢复）。
+- **论文同步**：`paper/sections/06_baseline.tex` Deployed Interface 改为五模型集成 T=0.63（test 94.4%，ECE 0.015）、食堂 22 路（top-1 80.5% / top-5 98.1%）、41 类混合头、2×2 分格托盘、被接受结果三张卡 + <10% 标极低置信 + 拒识 10% 噪声底。`06_experiments.tex` 新增 §VI.F Mixed Plates and Trays：41 类 1,200 盘西餐 P/R/F1 62.6/51.8/56.7（exact 15.8）、食堂 68.4/58.2/62.9（exact 18.8），40 类对照 39.8/49.2/39.1（tray exact 0.7），三到四样盘 F1 58.8 / exact 5.3；合并（整帧与格均 ≥2 样、格 top-1 ≥0.55 且过类阈值、整帧 ≥0.90 补回）在 200 张托盘 exact 6.5→15.0、召回 51.4→55.5，17 张画廊 11.8→35.3；清单外守门（other_cn ≥0.99）托盘 15.0→15.0、西餐盘 exact 17.0→16.5、召回 57.3→53.9、西餐单菜 76.7→76.0。Negative Results / Discussion / Conclusion 精简约 20 行，保持 PDF 9 页。
+- **数字宏**：`scripts/make_paper_numbers.py` 新增读 cn241_22_pre.json / ensemble_calibration.json / mixed_plate_menu.json / mixed_plate40.json / mixed_merge_guard.json，生成 `\cnTwentyTwo*` `\ens*` `\mix*` `\tray*` `\merge*` `\guard*` 宏；新表 `results/tables/mixed_merge_guard.json`（由 `results/_mk_merge_guard_json.py` 从缓存算）。
+- **图**：`results/figures/demo_cn.png` 用 `scripts/demo_screenshot.ps1 -Mode cn -Sample hot_sour_potato__0000.jpg -Height 1160`（临时端口 8011）重拍为当前三卡界面（99.0% / 0.1% / 0.1%），论文图宽 0.60\columnwidth。
+- **提交**：6ae28f7（Top-3 卡片 + 论文同步 + 新表 + 新图），已 push；本记录与 HANDOFF 为后续文档提交。
