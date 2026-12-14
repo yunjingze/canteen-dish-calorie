@@ -103,6 +103,14 @@ class TopKTest(unittest.TestCase):
         top = topk_with_calories(probs, k=3)
         self.assertEqual(len(top), 2)
 
+    def test_min_conf_zero_keeps_runner_ups(self):
+        """The web page asks for all three cards, even behind a 99 % top-1."""
+        probs = self._probs([0.99, 0.008, 0.001])
+        top = topk_with_calories(probs, k=3, min_conf=0.0)
+        self.assertEqual(len(top), 3)
+        self.assertEqual([t["class"] for t in top], CLASS_NAMES[:3])
+        self.assertEqual(len(topk_with_calories(probs, k=3)), 1)
+
     def test_format_range(self):
         item = {"kcal_low": 520, "kcal_high": 700}
         self.assertEqual(format_range(item), "520-700 kcal")

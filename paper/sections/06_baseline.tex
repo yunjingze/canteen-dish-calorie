@@ -173,17 +173,20 @@ why the canteen branch invests in six views rather than in scales: the canteen
 shift is compositional, not a loss of resolution.
 
 \subsection{Deployed Interface}
-The service is a FastAPI backend that loads the checkpoint once and a single page
-that lets the user upload a photograph or pick a bundled sample. The response
-contains the top-3 dishes with posteriors, the energy interval of
-Eq.~\ref{eq:interval} for each entry, and an uncertainty flag; a portion selector
-and a mass field rescale every entry on the client without a new forward pass, so
-the user sees how much of the range is recognition uncertainty and how much is
-serving size. A second tab handles mixed trays with 40 independent sigmoids
-trained on composited plates, and a third exposes the 116-class wide head. Two
-learned vetoes sit in front of the classifier, both logistic regressions on the
-pooled 512-dimensional feature the classifier already computes: the food veto
-rejects 96.9\% of 131 non-food photographs while keeping 95\% of 100 real
-canteen dishes, and the packaging veto rejects all 62 audited product cartons at
-the price of 0.5\% of dish images. Corrections are collected under every result
-as a JPEG plus a CSV row, which is the mechanism the canteen branch inherits.
+The service is a FastAPI backend that loads the checkpoints once and a single page
+that lets the user upload a photograph or pick a bundled sample. The deployed
+Western head is a five-model ensemble with temperature $T=\ensTemp$ (test
+accuracy \ensTest\%, ECE \ensEce), and the canteen head adds rice as a 21st
+dish class (test \cnTwentyTwoTest\%, top-5 \cnTwentyTwoTopFive\%). Every accepted
+answer lists three ranked dishes with posteriors and the energy interval of
+Eq.~\ref{eq:interval}; a portion selector and mass field rescale each entry on
+the client, and candidates below 10\% posterior are shown but marked as very low
+confidence, whereas refused photographs keep a 10\% noise floor. A mixed-plate tab
+handles plates with 41 independent sigmoids trained on composited plates, a tray
+tab splits a $2\times2$ tray into four cells classified by the canteen head, and
+a final tab exposes the 116-class wide head. Two learned vetoes sit in front of
+the classifier, both logistic regressions on the pooled 512-dimensional feature
+the classifier already computes: the food veto rejects 96.9\% of 131 non-food
+photographs while keeping 95\% of 100 real canteen dishes, and the packaging veto
+rejects all 62 audited product cartons at the price of 0.5\% of dish images.
+Corrections are collected under every result as a JPEG plus a CSV row.

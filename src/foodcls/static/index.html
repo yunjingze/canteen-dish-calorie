@@ -561,8 +561,8 @@ function renderResults(data){
     none.innerHTML = pkg
       ? '<b>这次不给结果</b>：包装照不在训练范围里，硬套 20 类只会给出误导的答案。' +
         '拆开装盘、或者直接拍餐盘再试一次。'
-      : '<b>没有把握说出是什么菜</b>：每个候选的把握都低于 10%，' +
-        '与其硬给一个答案，不如说“认不出”。可以换一张光线更足、菜占画面更大的照片，' +
+      : '<b>没有把握说出是什么菜</b>：模型没有给出候选。' +
+        '可以换一张光线更足、菜占画面更大的照片，' +
         '或者切到「混合餐盘」逐个标出盘里的部分。';
     wrap.appendChild(none);
     mountFeedback(wrap, data);
@@ -573,7 +573,8 @@ function renderResults(data){
     div.className = "item" + (i === 0 ? " top" : "");
     const band = out ? '<span class="pill warn">仅供参考</span>'
                      : it.prob >= 0.55 ? '<span class="pill">较高置信</span>'
-                     : '<span class="pill warn">低置信 · 区间已放宽</span>';
+                     : it.prob >= 0.10 ? '<span class="pill warn">低置信 · 区间已放宽</span>'
+                     : '<span class="pill warn">概率很低 · 仅作参考</span>';
     const pct = (it.prob*100).toFixed(1);
     const est = rescale(it, scale);
     div.innerHTML =

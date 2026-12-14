@@ -81,6 +81,23 @@ class OtherBucketGateTest(unittest.TestCase):
         self.assertTrue(out["scope"]["in_scope"])
         self.assertEqual(out["top3"][0]["class"], CN_CLASS_NAMES[3])
 
+    def test_refusal_keeps_noise_out_of_the_cards(self):
+        p = fused(3, 0.05, 0.03)
+        out = A.payload(p, source="unit-test", cn=True, img=None)
+        self.assertFalse(out["scope"]["in_scope"])
+        self.assertEqual(out["top3"], [])
+
+    def test_confident_answer_still_lists_three_cards(self):
+        """A 99 % top-1 must not collapse the page to a single card."""
+        p = fused(3, 0.99, 0.001)
+        out = A.payload(p, source="unit-test", cn=True, img=None)
+        self.assertTrue(out["scope"]["in_scope"])
+        self.assertEqual(len(out["top3"]), 3)
+        self.assertEqual(out["top3"][0]["class"], CN_CLASS_NAMES[3])
+        for item in out["top3"]:
+            self.assertLess(item["kcal_low"], item["kcal_high"])
+            self.assertNotIn(item["class"], (A.CN_OTHER_SLUG,))
+
 
 class CheckpointShapeTest(unittest.TestCase):
     """load_cn_model() must accept both list shapes and refuse a renamed class."""

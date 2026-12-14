@@ -108,8 +108,15 @@ def topk_with_calories(
     zh_table: Dict[str, str] | None = None,
     kcal_table: Dict[str, float] | None = None,
     portion_table: Dict[str, float] | None = None,
+    min_conf: float = MIN_TOP_CONF,
 ) -> List[Dict]:
-    """Build the Top-k payload used by the web demo and the report figures."""
+    """Build the Top-k payload used by the web demo and the report figures.
+
+    ``min_conf`` filters noise candidates by default.  The deployed web page
+    passes ``min_conf=0.0`` so that a confident answer still shows its two
+    runner-up dishes (labelled with their low probability) instead of a single
+    card, keeping the Top-3 promise of the interface.
+    """
     import numpy as np
 
     class_names = CLASS_NAMES if class_names is None else class_names
@@ -121,7 +128,7 @@ def topk_with_calories(
     for idx in order:
         name = class_names[int(idx)]
         conf = float(probs[int(idx)])
-        if conf < MIN_TOP_CONF:      # a 3 % "guess" is noise, not a candidate
+        if conf < min_conf:      # a 3 % "guess" is noise, not a candidate
             continue
         rng = class_calorie_range(name, conf, scale, grams=grams,
                                   kcal_table=kcal_table, portion_table=portion_table)

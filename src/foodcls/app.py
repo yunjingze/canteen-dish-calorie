@@ -25,7 +25,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image, ImageOps
 
 from . import brands
-from .calorie import PORTION_LABELS, topk_with_calories
+from .calorie import MIN_TOP_CONF, PORTION_LABELS, topk_with_calories
 from .classes import CLASS_NAMES, KCAL_PER_100G, PORTION_G, ZH_LABELS
 from .classes_cn import (
     CN_CLASS_NAMES,
@@ -1128,13 +1128,15 @@ def payload(probs: np.ndarray, source: str, portion: str = "normal", grams=None,
                                    class_names=_state.get("cn_names") or CN_CLASS_NAMES,
                                    zh_table=_state.get("cn_zh") or CN_ZH,
                                    kcal_table=_state.get("cn_kcal") or CN_KCAL_PER_100G,
-                                   portion_table=_state.get("cn_portion") or CN_PORTION_G)
+                                   portion_table=_state.get("cn_portion") or CN_PORTION_G,
+                                   min_conf=0.0)
     elif wide:
         items = topk_with_calories(probs, k=3, portion=portion, grams=grams,
                                    class_names=WIDE_CLASS_NAMES, zh_table=WIDE_ZH,
-                                   kcal_table=WIDE_KCAL_PER_100G, portion_table=WIDE_PORTION_G)
+                                   kcal_table=WIDE_KCAL_PER_100G, portion_table=WIDE_PORTION_G,
+                                   min_conf=0.0)
     else:
-        items = topk_with_calories(probs, k=3, portion=portion, grams=grams)
+        items = topk_with_calories(probs, k=3, portion=portion, grams=grams, min_conf=0.0)
     weight_source = items[0]["weight_source"] if items else "portion"
     views = views if views is not None else probs[None, :]
     # The canteen tab is the only one that consults a second head: after the
@@ -1157,6 +1159,12 @@ def payload(probs: np.ndarray, source: str, portion: str = "normal", grams=None,
         # A package is not a plate: say so instead of naming the nearest dish.
         items = []
         weight_source = "portion"
+    elif not in_scope:
+        # A refused photo already said "not one of ours"; a 3 % runner-up is noise,
+        # not a candidate.  In-scope answers keep all three cards (min_conf=0).
+        items = [it for it in items if it["prob"] >= MIN_TOP_CONF]
+        if not items:
+            weight_source = "portion"
     # Which tab would recognise it instead?  Only asked when this tab refused,
     # and only after the packaging cue is settled, so a package photo keeps its
     # "拆开装盘" message rather than being sent to another classifier.

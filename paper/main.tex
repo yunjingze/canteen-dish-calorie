@@ -548,36 +548,55 @@ report the gap rather than tune the threshold on the very set we are reporting.
 This is the one place where our external set is not representative: it measures
 the menu, not the canteen.
 
+\subsection{Mixed Plates and Trays}
+\label{sec:mixed}
+The mixed-plate head is a ResNet-18 with \mixNumClasses{} independent sigmoids,
+covering the twenty Western dishes, the twenty canteen dishes and rice, trained
+with binary cross-entropy on plates composited from 29{,}528 single-dish images.
+On 1{,}200 held-out plates (600 Western, 600 canteen) it reaches precision
+\mixPrecWest\%, recall \mixRecWest\% and F1 \mixFoneWest\% on Western plates
+(exact match \mixExactWest\%) and \mixPrecCn\%, \mixRecCn\% and \mixFoneCn\% on
+canteen plates (exact \mixExactCn\%). The earlier \mixNumForty-class head scored
+\mixFortyFoneWest\% and \mixFortyFoneCn\% on the same splits and
+\mixFortyFoneTray\% on trays (exact \mixFortyExactTray\%). On 300 three-to-four-
+part tray plates it reaches F1 \trayFone\% (exact \trayExact\%). A merge rule
+recovers parts missed by the whole-frame pass when both the frame and the cells
+report at least two parts: a cell part enters if its top-1 passes 0.55 and the
+class threshold, and whole-frame parts above 0.90 are kept. On \trayMergedN{} tray
+plates this raises exact match from \trayWholeExact\% to \trayMergedExact\% and
+recall from \trayWholeRec\% to \trayMergedRec\%; on the 17-plate gallery from
+\mergeGalleryWhole\% to \mergeGalleryMerged\%. An off-list guard uses the six-view
+canteen head: when its other-class posterior exceeds 0.99, Western parts are
+dropped. It leaves tray results unchanged (\guardTrayBefore\% to
+\guardTrayAfter\%), costs 0.5 points of Western plate exact match
+(\guardWestExactBefore\% to \guardWestExactAfter\%) and \guardWestRecBefore\% to
+\guardWestRecAfter\% recall, and Western single-dish top-1 falls from
+\guardSingleBefore\% to \guardSingleAfter\%, while canteen and gallery plates are
+unaffected.
+
 \subsection{Negative Results}
 \label{sec:neg}
-The last four rows of Table \ref{tab:cnmain} are interventions that a reasonable
-practitioner would try, and none of them survives.
+The last four rows of Table \ref{tab:cnmain} are interventions that do not survive.
 
-\textbf{Stronger photometric augmentation} (crop scale 0.45 instead of 0.55,
-jitter 0.5 instead of 0.35, hue 0.08, random grayscale with probability 0.1)
-moves test accuracy from \cnTest\% to \ablStrongTest\% and top-5 to
-\ablStrongTopFive\%, inside the seed spread, while costing three points on
-poached chicken and four on mu xi pork. The failure mode is that canteen
-variation is not photometric: the same dish is cut differently, garnished
-differently and cooked to a different sauce colour, and none of those is a
-colour jitter.
+\textbf{Stronger augmentation} (crop scale 0.45, jitter 0.5, hue 0.08, grayscale
+0.1) moves test accuracy from \cnTest\% to \ablStrongTest\% and top-5 to
+\ablStrongTopFive\%, inside the seed spread, while costing three points on poached
+chicken and four on mu xi pork; canteen variation is compositional rather than
+photometric.
 
-\textbf{Class-balanced loss} is the more interesting negative. Inverse-frequency
-weights capped at four lift the twenty dishes from 87.4\% to 89.2\% and the macro
-average from 86.3 to 88.0, and they fix precisely the weak classes: poached
-chicken 82.4 to 94.1, sweet-and-sour ribs 71.0 to 77.9. But the catch-all bucket
-loses 9.2 points, from 66.5\% to 57.2\%, and because it holds 36\% of the test
-split the total falls to \ablBalTest\%. Pinning the catch-all weight back to one
-restores it to 65.3\% and shrinks the dish gain to 0.6 points, netting
-\ablBalNoOtherTest\%---a wash. The trade is therefore not in the weights but in
-the decision boundary between "one of the twenty" and "something else", and
-moving that boundary is exactly what the gate of Section \ref{sec:openset} is
-for, with a knob that can be set per deployment instead of baked into the loss.
+\textbf{Class-balanced loss} lifts the twenty dishes from 87.4\% to 89.2\% and the
+macro average from 86.3 to 88.0, fixing poached chicken (82.4 to 94.1) and
+sweet-and-sour ribs (71.0 to 77.9), but the catch-all bucket loses 9.2 points
+(66.5\% to 57.2\%) and the total falls to \ablBalTest\%. Pinning its weight to one
+restores 65.3\% but shrinks the dish gain to 0.6 points, netting
+\ablBalNoOtherTest\%---a wash. The trade is in the decision boundary rather than
+the loss weights, and the gate of Section \ref{sec:openset} exposes that boundary
+as a deployment knob.
 
 \textbf{Focal loss} ($\gamma=1$) trades accuracy for calibration: top-5 rises to
 \ablFocalTopFive\% and ECE falls to \ablFocalEce, but validation accuracy drops
-to \ablFocalVal\% and top-1 is unchanged. Since the displayed top-3 list and the
-gate thresholds are both fitted on validation, we keep the cross-entropy model.
+to \ablFocalVal\% and top-1 is unchanged. Since the displayed top-3 list and gate
+thresholds are fitted on validation, we keep cross-entropy.
 
 \subsection{Complexity, Latency and the Interface}
 The deployed model is the ResNet-18 of the Western baseline, so its cost is
@@ -603,7 +622,7 @@ photographs that were never canteen food.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.74\columnwidth]{demo_cn.png}
+\includegraphics[width=0.60\columnwidth]{demo_cn.png}
 \caption{The deployed interface on the canteen tab: top-3 dishes with posteriors,
 energy intervals, portion control, and the gate's verdict in the response
 payload.}
@@ -785,59 +804,51 @@ why the canteen branch invests in six views rather than in scales: the canteen
 shift is compositional, not a loss of resolution.
 
 \subsection{Deployed Interface}
-The service is a FastAPI backend that loads the checkpoint once and a single page
-that lets the user upload a photograph or pick a bundled sample. The response
-contains the top-3 dishes with posteriors, the energy interval of
-Eq.~\ref{eq:interval} for each entry, and an uncertainty flag; a portion selector
-and a mass field rescale every entry on the client without a new forward pass, so
-the user sees how much of the range is recognition uncertainty and how much is
-serving size. A second tab handles mixed trays with 40 independent sigmoids
-trained on composited plates, and a third exposes the 116-class wide head. Two
-learned vetoes sit in front of the classifier, both logistic regressions on the
-pooled 512-dimensional feature the classifier already computes: the food veto
-rejects 96.9\% of 131 non-food photographs while keeping 95\% of 100 real
-canteen dishes, and the packaging veto rejects all 62 audited product cartons at
-the price of 0.5\% of dish images. Corrections are collected under every result
-as a JPEG plus a CSV row, which is the mechanism the canteen branch inherits.
+The service is a FastAPI backend that loads the checkpoints once and a single page
+that lets the user upload a photograph or pick a bundled sample. The deployed
+Western head is a five-model ensemble with temperature $T=\ensTemp$ (test
+accuracy \ensTest\%, ECE \ensEce), and the canteen head adds rice as a 21st
+dish class (test \cnTwentyTwoTest\%, top-5 \cnTwentyTwoTopFive\%). Every accepted
+answer lists three ranked dishes with posteriors and the energy interval of
+Eq.~\ref{eq:interval}; a portion selector and mass field rescale each entry on
+the client, and candidates below 10\% posterior are shown but marked as very low
+confidence, whereas refused photographs keep a 10\% noise floor. A mixed-plate tab
+handles plates with 41 independent sigmoids trained on composited plates, a tray
+tab splits a $2\times2$ tray into four cells classified by the canteen head, and
+a final tab exposes the 116-class wide head. Two learned vetoes sit in front of
+the classifier, both logistic regressions on the pooled 512-dimensional feature
+the classifier already computes: the food veto rejects 96.9\% of 131 non-food
+photographs while keeping 95\% of 100 real canteen dishes, and the packaging veto
+rejects all 62 audited product cartons at the price of 0.5\% of dish images.
+Corrections are collected under every result as a JPEG plus a CSV row.
 
 \section{Discussion and Limitations}
 \label{sec:lim}
 \textbf{The external set measures the menu, not the canteen.} The \webN{} web
-images are the strongest evidence in this paper that the twenty-dish head
-generalises, and they are also its weakest link: they are studio-lit photographs
-of single dishes, so they share the capture style of the training data and not the
-capture style of a tray. The acceptance rate exposes the mismatch (31.6\% on
-baozi against 84.4\% overall) precisely because the domain probe was fitted on
-plated dishes. A real canteen test set of a few hundred trays remains the
-missing experiment, and no amount of web screening substitutes for it.
+images show that the twenty-dish head generalises, but they are studio-lit single
+dishes sharing the capture style of the training data, not of a tray; the
+acceptance rate exposes the mismatch (31.6\% on baozi against 84.4\% overall).
+A real canteen test set of a few hundred trays remains the missing experiment.
 
-\textbf{Portions are not measured.} The energy interval covers recipe variability
-and, through the confidence term, recognition uncertainty, but the mass comes from
-a reference value or from the user. Reported intervals are therefore correct
-about the dish and optimistic about the plate.
+\textbf{Portions are not measured.} The interval covers recipe variability and,
+through the confidence term, recognition uncertainty, but mass comes from a
+reference value or the user; the interval is therefore correct about the dish and
+optimistic about the plate.
 
-\textbf{One seed per configuration.} The Western baseline was re-run with a second
-seed and moved half a point, which we use as the noise floor. Every canteen
-number is a single draw, and the three negative results are negative partly
-because their effects are smaller than that floor. The 24-epoch control on the
-baseline (E12) shows that the budget is not the binding constraint, and the two
-pre-training runs differ by \cnGainPretrain{} points, far above the floor, so the
-main claim does not depend on the seed.
+\textbf{One seed per configuration.} The Western baseline moved half a point
+under a second seed, which we use as the noise floor; every canteen number is a
+single draw, and the negative results are partly smaller than that floor. The
+24-epoch control (E12) shows the budget is not binding, and the two pre-training
+runs differ by \cnGainPretrain{} points.
 
 \textbf{The gate is a heuristic stack.} A logistic probe, a veto from a wider
 head, a catch-all posterior and two auxiliary detectors are combined by
-thresholds fitted on validation. Each component is simple and inspectable, but
-the composition is not a single calibrated open-set model, and the thresholds do
-not transfer to a new canteen without refitting. Reporting coverage alongside
-rejection is our attempt to keep this honest; a proper treatment would calibrate
-the gate on a held-out tray set, which we do not have.
+thresholds fitted on validation; the composition is not a single calibrated
+open-set model, and the thresholds do not transfer without refitting.
 
-\textbf{The Western baseline is kept, not discarded.} The twenty Food-101 classes
-and the synthetic proxy answer a different question from the one a Chinese
-canteen asks, and we report them as the baseline branch rather than as
-contributions. Their value here is methodological: the noise floor, the
-calibration procedure and the interface were all established there, and the
-pre-training gain reported above is only interpretable against that background.
+\textbf{The Western baseline is kept, not discarded.} Its value is methodological:
+the noise floor, the calibration procedure and the interface were established
+there, which makes the pre-training gain interpretable.
 
 \section{Conclusion}
 We presented a canteen dish recognition system for a Chinese campus menu, built
@@ -851,21 +862,17 @@ no canonical crop. The 21-way head, with a trained catch-all bucket, reaches
 \cnDishAcc\% on the twenty dish rows, and \webTop\% on \webN{} web images that no
 part of the pipeline had seen.
 
-The open-set gate is the part we would defend hardest and the part that needs the
-most work. It keeps \gateIn\% of supported photographs while rejecting 84\% of
+The open-set gate keeps \gateIn\% of supported photographs while rejecting 84\% of
 unseen Chinese dishes, 95\% of non-food scenes and 87\% of real photographs of a
-Western menu, at a cost of \gateInCost{} points of coverage. That trade is the
-right one for a calorie display, where a silent wrong answer is worse than a
-retry, but the thresholds are fitted per deployment and the acceptance rate is
-uneven across the menu.
+Western menu, at a cost of \gateInCost{} points of coverage. A silent wrong answer
+is worse than a retry in a calorie display, but thresholds are fitted per
+deployment and acceptance is uneven across the menu.
 
-Three interventions that a practitioner would try---stronger photometric
-augmentation, class-balanced loss and focal loss---do not survive the noise floor,
-and their failure is informative: the residual error is intra-class variation and
-the boundary of the catch-all class, not optimisation. The next step is therefore
-data, not architecture: a few hundred real tray photographs, labelled by the
-people eating from them, which is also what the correction link in the interface
-is collecting.
+Three interventions---stronger augmentation, class-balanced loss and focal
+loss---do not survive the noise floor, locating the residual error in intra-class
+variation and the catch-all boundary rather than optimisation. The next step is
+data: a few hundred real tray photographs, which the correction link in the
+interface is collecting.
 
 \section*{Acknowledgment}
 The author thanks the course staff for the assignment specification, the

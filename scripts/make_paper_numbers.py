@@ -292,6 +292,66 @@ def main() -> None:
         f"\\newcommand{{\\routeSingle}}{{{route['single']['mean_ms']:.0f}}}",
     ]
 
+    # --- deployed heads and mixed plates (Section: Deployed Interface) -----
+    c22 = tj("cn241_22_pre.json")
+    lines += [
+        f"\\newcommand{{\\cnTwentyTwoTest}}{{{pct(c22['test']['top1'])}}}",
+        f"\\newcommand{{\\cnTwentyTwoTopFive}}{{{pct(c22['test']['top5'])}}}",
+        f"\\newcommand{{\\cnTwentyTwoN}}{{{c22['test']['n']:,}}}".replace(",", "{,}"),
+    ]
+    ens_cal = tj("ensemble_calibration.json")
+    ens_test = ens_cal["splits"]["test"]["calibrated"]
+    lines += [
+        f"\\newcommand{{\\ensTest}}{{{pct(ens_test['accuracy'])}}}",
+        f"\\newcommand{{\\ensEce}}{{{ens_test['ece']:.3f}}}",
+        f"\\newcommand{{\\ensTemp}}{{{ens_cal['temperature']:.2f}}}",
+        f"\\newcommand{{\\ensN}}{{{len(ens_cal['runs'])}}}",
+    ]
+    mix = tj("mixed_plate_menu.json")
+    mix40 = tj("mixed_plate40.json")
+    lines += [
+        f"\\newcommand{{\\mixPrecWest}}{{{100.0 * mix['western']['global']['precision']:.1f}}}",
+        f"\\newcommand{{\\mixRecWest}}{{{100.0 * mix['western']['global']['recall']:.1f}}}",
+        f"\\newcommand{{\\mixFoneWest}}{{{100.0 * mix['western']['global']['f1']:.1f}}}",
+        f"\\newcommand{{\\mixExactWest}}{{{100.0 * mix['western']['global']['exact_match']:.1f}}}",
+        f"\\newcommand{{\\mixPrecCn}}{{{100.0 * mix['canteen']['global']['precision']:.1f}}}",
+        f"\\newcommand{{\\mixRecCn}}{{{100.0 * mix['canteen']['global']['recall']:.1f}}}",
+        f"\\newcommand{{\\mixFoneCn}}{{{100.0 * mix['canteen']['global']['f1']:.1f}}}",
+        f"\\newcommand{{\\mixExactCn}}{{{100.0 * mix['canteen']['global']['exact_match']:.1f}}}",
+        f"\\newcommand{{\\trayPrec}}{{{100.0 * mix['tray']['global']['precision']:.1f}}}",
+        f"\\newcommand{{\\trayRec}}{{{100.0 * mix['tray']['global']['recall']:.1f}}}",
+        f"\\newcommand{{\\trayFone}}{{{100.0 * mix['tray']['global']['f1']:.1f}}}",
+        f"\\newcommand{{\\trayExact}}{{{100.0 * mix['tray']['global']['exact_match']:.1f}}}",
+        f"\\newcommand{{\\mixFortyFoneWest}}{{{100.0 * mix40['western']['global']['f1']:.1f}}}",
+        f"\\newcommand{{\\mixFortyFoneCn}}{{{100.0 * mix40['canteen']['global']['f1']:.1f}}}",
+        f"\\newcommand{{\\mixFortyFoneTray}}{{{100.0 * mix40['tray']['global']['f1']:.1f}}}",
+        f"\\newcommand{{\\mixFortyExactTray}}{{{100.0 * mix40['tray']['global']['exact_match']:.1f}}}",
+        f"\\newcommand{{\\mixFortyFone}}{{{100.0 * mix40['western']['global']['f1']:.1f}}}",
+        f"\\newcommand{{\\mixFone}}{{{100.0 * mix['western']['global']['f1']:.1f}}}",
+        f"\\newcommand{{\\mixNumClasses}}{{{mix['num_classes']}}}",
+        f"\\newcommand{{\\mixNumForty}}{{{mix40['num_classes']}}}",
+    ]
+    mg = tj("mixed_merge_guard.json")["sets"]
+    def mgv(tag, key, field):
+        return mg[tag][key][field]
+    lines += [
+        f"\\newcommand{{\\trayWholeExact}}{{{mgv('tray34', 'whole', 'exact'):.1f}}}",
+        f"\\newcommand{{\\trayWholeRec}}{{{mgv('tray34', 'whole', 'recall'):.1f}}}",
+        f"\\newcommand{{\\trayMergedExact}}{{{mgv('tray34', 'merged', 'exact'):.1f}}}",
+        f"\\newcommand{{\\trayMergedRec}}{{{mgv('tray34', 'merged', 'recall'):.1f}}}",
+        f"\\newcommand{{\\trayMergedN}}{{{mgv('tray34', 'merged', 'n')}}}",
+        f"\\newcommand{{\\mergeGalleryWhole}}{{{mgv('gallery', 'whole', 'exact'):.1f}}}",
+        f"\\newcommand{{\\mergeGalleryMerged}}{{{mgv('gallery', 'merged', 'exact'):.1f}}}",
+        f"\\newcommand{{\\guardWestExactBefore}}{{{mgv('west23', 'merged', 'exact'):.1f}}}",
+        f"\\newcommand{{\\guardWestExactAfter}}{{{mgv('west23', 'merged_guarded', 'exact'):.1f}}}",
+        f"\\newcommand{{\\guardWestRecBefore}}{{{mgv('west23', 'merged', 'recall'):.1f}}}",
+        f"\\newcommand{{\\guardWestRecAfter}}{{{mgv('west23', 'merged_guarded', 'recall'):.1f}}}",
+        f"\\newcommand{{\\guardSingleBefore}}{{{mgv('west_single', 'merged', 'exact'):.1f}}}",
+        f"\\newcommand{{\\guardSingleAfter}}{{{mgv('west_single', 'merged_guarded', 'exact'):.1f}}}",
+        f"\\newcommand{{\\guardTrayBefore}}{{{mgv('tray34', 'merged', 'exact'):.1f}}}",
+        f"\\newcommand{{\\guardTrayAfter}}{{{mgv('tray34', 'merged_guarded', 'exact'):.1f}}}",
+    ]
+
     PAPER.mkdir(parents=True, exist_ok=True)
     (PAPER / "numbers.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))

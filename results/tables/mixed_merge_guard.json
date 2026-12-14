@@ -1,0 +1,125 @@
+{
+  "source": "results/_mergecache.pkl + results/_cnpost.pkl, deployed mixed.py; threshold 0.40, cell_bar 0.55, base_keep 0.90, offlist_bar 0.99",
+  "sets": {
+    "tray34": {
+      "whole": {
+        "exact": 6.5,
+        "recall": 51.351,
+        "parts": 2.71,
+        "n": 200
+      },
+      "merged": {
+        "exact": 15.0,
+        "recall": 55.477,
+        "parts": 2.635,
+        "n": 200
+      },
+      "merged_guarded": {
+        "exact": 15.0,
+        "recall": 55.477,
+        "parts": 2.635,
+        "n": 200
+      }
+    },
+    "west23": {
+      "whole": {
+        "exact": 17.5,
+        "recall": 53.942,
+        "parts": 1.955,
+        "n": 200
+      },
+      "merged": {
+        "exact": 17.0,
+        "recall": 57.261,
+        "parts": 2.07,
+        "n": 200
+      },
+      "merged_guarded": {
+        "exact": 16.5,
+        "recall": 53.942,
+        "parts": 1.96,
+        "n": 200
+      }
+    },
+    "cn23": {
+      "whole": {
+        "exact": 18.5,
+        "recall": 62.869,
+        "parts": 2.09,
+        "n": 200
+      },
+      "merged": {
+        "exact": 26.5,
+        "recall": 63.08,
+        "parts": 1.975,
+        "n": 200
+      },
+      "merged_guarded": {
+        "exact": 26.5,
+        "recall": 63.08,
+        "parts": 1.975,
+        "n": 200
+      }
+    },
+    "gallery": {
+      "whole": {
+        "exact": 11.765,
+        "recall": 58.333,
+        "parts": 2.118,
+        "n": 17
+      },
+      "merged": {
+        "exact": 35.294,
+        "recall": 69.444,
+        "parts": 2.0,
+        "n": 17
+      },
+      "merged_guarded": {
+        "exact": 35.294,
+        "recall": 69.444,
+        "parts": 2.0,
+        "n": 17
+      }
+    },
+    "west_single": {
+      "whole": {
+        "exact": 76.667,
+        "recall": 91.333,
+        "parts": 1.17,
+        "n": 300
+      },
+      "merged": {
+        "exact": 76.667,
+        "recall": 91.667,
+        "parts": 1.183,
+        "n": 300
+      },
+      "merged_guarded": {
+        "exact": 76.0,
+        "recall": 90.667,
+        "parts": 1.17,
+        "n": 300
+      }
+    },
+    "cn_single": {
+      "whole": {
+        "exact": 74.333,
+        "recall": 88.667,
+        "parts": 1.127,
+        "n": 300
+      },
+      "merged": {
+        "exact": 74.333,
+        "recall": 88.667,
+        "parts": 1.13,
+        "n": 300
+      },
+      "merged_guarded": {
+        "exact": 74.333,
+        "recall": 88.667,
+        "parts": 1.13,
+        "n": 300
+      }
+    }
+  }
+}
