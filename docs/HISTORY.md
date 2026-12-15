@@ -439,3 +439,13 @@ E:\项目作业\food_project\
 - **验证**：重启服务（pid 4116，health ok / mixed 41 / cn 21）；活服务实测截图紧裁 鸡翅+薯条 fries .994 + chicken_wings .565，牛排+薯条 fries .968 + steak .932；反馈原图 20261214-220113 fries .974 + steak .957、20261214-221142 steak .991 + fries .934；demo 10 汉堡 .995 + 薯条 .744（region_merge True），demo 11、real_tray 不变；`scripts/check_demo_shots.py` 11 shots match。
 - **未修**：离单守门（other_cn≥0.99 删西餐）在真实西餐盘上的误删仍是 80 真实盘上的主要损失（6 盘）；OOD 中餐探针表明不能简单按 wide top-1 放宽，本轮未改守门。
 - **提交**：0e7b21b（app.py / mixed.py / tests / README.md）；本记录与 HANDOFF 为后续文档提交。
+
+## 33. 第三十轮：删除网页分享入口并同步报告、截图与提交材料（2026-12-15）
+
+- **起因**：用户要求删除网页里的分享入口功能，并同步项目报告等，确保相关内容不再出现。
+- **代码**：`src/foodcls/static/index.html` 删除页头分享块、样式与轮询脚本（保留 service worker 注册）；`src/foodcls/app.py` 删除分享用接口及相关函数、常量和导入；`requirements.txt/lock` 去掉分享图依赖；删除对应测试文件；`scripts/start_demo.ps1` 去掉分享图选项与生成逻辑，四个隧道脚本去掉分享链接文件写入与提示；`启动公网演示.cmd` 保留并只打印隧道地址；`scripts/package_demo.ps1` 文案改为使用隧道链接。
+- **文档**：README.md、scripts/README_template.md、docs/现场演示步骤.md、docs/永久公网地址.md 删除分享入口相关章节/条目；docs/HISTORY.md 清理旧轮次中相关表述；docs/演示视频分镜.md 未含相关内容。
+- **截图与报告**：删除旧 demo 图 11 张与分享专用图 3 张；用 8000 端口重拍 5 张图（01 凯撒沙拉 99.2% + 220–300 kcal；02 薯条 99.3% + 鸡翅 73.7% = 630–840 kcal；03 米饭 94.8 / 农家小炒肉 79.3 / 西红柿炒鸡蛋 76.8 / 包子 53.9，920–1330 kcal；04 东坡肉 78.8% + 510–690 kcal，替换自带水印的麻婆豆腐样图；05 酸辣土豆丝 99.0% + 150–210 kcal）作为 results/figures/01..05_*.png，并用 05 图更新 demo_cn.png 与论文图；重新生成 docs/4分钟汇报PPT.pptx（8 页、overflow 0）与 PDF，同步测试数 169、打包 330 MB、混合盘 F1 59.8；重建 paper/main.pdf 仍 9 页。
+- **提交材料**：同步 submission/02_code（含 test_qr_lan.py 删除、app/index/ps1/requirements/scripts 更新）、01_paper、03_results tables、04_demo（5 张新截图、现场演示步骤.md、现场演示稿与操作步骤.docx、11 张演示图）；重建 E:\项目作业\LiXinZe_202400390048_CourseProject.zip（353,178,344 B，301 项，sha256 40f3b8e7bb18aa29fc990202510d96f61f02c94fb7ad659f2d4f2db26d75c10e）与 LiXinZe_202400390048_CourseProject_no_weights.zip（20,199,971 B，293 项，sha256 b21839b315082dc6e93db3bd67fea239cc440cdb6b0559fdc4fc034fb9ff079c）；扫描 submission 文本与 docx/pptx XML 均无相关词。
+- **验证**：`PYTHONPATH=src python -m pytest tests -q` → **169 passed, 1 warning in 7.44s**；`scripts/check_demo_shots.py` → all 11 shots match；活服务 health ok（ensemble 5 / T=0.63，mixed 41，tray 41，wide 116，cn 21，cn_threshold 0.4088，cn_temperature 0.7745）；6 个 ps1 Parser 检查 bad=0。
+- **提交**：ab34cfd（40 files changed, +43/−277，含 5 张新图）；本记录与 HANDOFF 为后续文档提交。
