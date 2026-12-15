@@ -449,3 +449,11 @@ E:\项目作业\food_project\
 - **提交材料**：同步 submission/02_code（含 test_qr_lan.py 删除、app/index/ps1/requirements/scripts 更新）、01_paper、03_results tables、04_demo（5 张新截图、现场演示步骤.md、现场演示稿与操作步骤.docx、11 张演示图）；重建 E:\项目作业\LiXinZe_202400390048_CourseProject.zip（353,178,344 B，301 项，sha256 40f3b8e7bb18aa29fc990202510d96f61f02c94fb7ad659f2d4f2db26d75c10e）与 LiXinZe_202400390048_CourseProject_no_weights.zip（20,199,971 B，293 项，sha256 b21839b315082dc6e93db3bd67fea239cc440cdb6b0559fdc4fc034fb9ff079c）；扫描 submission 文本与 docx/pptx XML 均无相关词。
 - **验证**：`PYTHONPATH=src python -m pytest tests -q` → **169 passed, 1 warning in 7.44s**；`scripts/check_demo_shots.py` → all 11 shots match；活服务 health ok（ensemble 5 / T=0.63，mixed 41，tray 41，wide 116，cn 21，cn_threshold 0.4088，cn_temperature 0.7745）；6 个 ps1 Parser 检查 bad=0。
 - **提交**：ab34cfd（40 files changed, +43/−277，含 5 张新图）；本记录与 HANDOFF 为后续文档提交。
+
+## 34. 第三十一轮：删除独立移动端工程及相关文档（2026-12-15）
+
+- **起因**：用户要求把独立移动端工程也删除，并确保项目、报告与提交材料中不再出现相关内容。
+- **删除**：删除该端独立工程目录（10 个文件）与对应上手指南文档；`scripts/package_demo.ps1` 去掉移动端工程打包块与 README 说明；`src/foodcls/app.py` 删除 CORS 注释中的移动端引用（保留 CORSMiddleware）。
+- **同步**：README.md、scripts/README_template.md 删除目录树条目、6.3 移动端整节（README 原 6.4 演示视频顺延为 6.3）、package_demo 说明中的移动端工程/步骤；HANDOFF.md 删除移动端待办与文档地图条目；docs/永久公网地址.md 删除移动端相关说明与列项，公共注意事项重编号；docs/HISTORY.md 清理旧文中的移动端部署表述。测试 169 passed；scripts/check_demo_shots.py 11 shots match；6 个 ps1 Parser bad=0；submit 文本扫描无相关词命中。
+- **报告与打包**：docs/4分钟汇报PPT.pptx/PDF、现场演示稿与操作步骤.docx、paper/main.pdf 的 XML/文本扫描本就不含相关内容，无需重渲染；重新执行 `scripts/package_demo.ps1` → `dist/FoodDemo.zip` 330.3 MB / 280 项（无移动端目录，zip 文本扫描无命中）；同步 submission/02_code 的 app.py、package_demo.ps1、README_template.md 并重建提交包：CourseProject.zip 353,177,422 B / 301 项 sha256 a9738ef692dca81c3d9588a3b7fb246d28f4c34e294c82d9da7b14489692f15a，no_weights.zip 20,199,049 B / 293 项 sha256 84b8cb57724958d7308196241a42d0e52ec69d0b8ca41d0f0b7e6c1a7f29a6ef。
+- **提交**：4dbf70f（18 files changed, +28/−647，含删除移动端工程与上手指南）；本记录与 HANDOFF 为后续文档提交。

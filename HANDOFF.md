@@ -1,6 +1,6 @@
 # FoodCLS 食品识别与热量估计 —— 项目交接文档（现状）
 
-> 只放「现在是什么状态 / 怎么跑 / 哪里会踩坑」，目标一屏半读完。历轮实验的完整过程、被否掉的方案、每轮数字全在 [docs/HISTORY.md](docs/HISTORY.md)，考古去那里。最后更新：2026-12-15（第三十轮：删除网页右上角分享入口及后端接口，同步报告、截图与提交材料；HISTORY §33）。上一轮第二十九轮（区域复核加整帧置信守卫）见 HISTORY §32；第二十八轮（混合餐盘区域复核）见 HISTORY §31；第二十七轮（一键 cmd 启动器）见 HISTORY §30。
+> 只放「现在是什么状态 / 怎么跑 / 哪里会踩坑」，目标一屏半读完。历轮实验的完整过程、被否掉的方案、每轮数字全在 [docs/HISTORY.md](docs/HISTORY.md)，考古去那里。最后更新：2026-12-15（第三十一轮：删除独立移动端工程与相关文档，同步 README、公网指南与提交包；HISTORY §34）。上一轮第三十轮（删除网页分享入口并同步报告）见 HISTORY §33；第二十九轮（区域复核加整帧置信守卫）见 HISTORY §32；第二十八轮（混合餐盘区域复核）见 HISTORY §31；第二十七轮（一键 cmd 启动器）见 HISTORY §30。
 
 ## 0. 一句话
 
@@ -30,7 +30,7 @@ Windows 上的食品识别 + 热量估算网页应用：FastAPI + PyTorch resnet
 
 - 服务：http://127.0.0.1:8000，由 `启动网页演示.cmd` 一键冷启动（新窗口标题 `FoodDemo Server (keep this window open)`，就绪后自动开浏览器；当前进程 pid 19108，由第三十轮后台 start_demo.ps1 持有（job pwsh-8cac4a69033744a8，日志 results/_demo8000n.log）；旧 pid 25888 / 3948 / 31628 / 4116 已结束）。页面不再显示分享入口，配套接口已删除（返回 404）。health 应显示 checkpoint=resnet18_last_stage_aug_f101n / **ensemble.members 5**（T=0.63） / **cn_classes 21**（20 道菜 + 米饭，桶不计） / cn_threshold 0.4088（域头 ≥0.90 的图 payload 里报 0.36） / **domain.threshold 0.2868** / **cn_temperature 0.7745** / mixed_classes 41 / mixed_canteen_classes 21 / wide 116 / **heif true** / **tray_enabled true / tray_classes 41 / tray_min_prob 0.3 / tray_other_floor 0.35**。
 - 分发包：dist/FoodDemo.zip **330.3 MB / 280 项**（2026-12-15 重打包，解包约 355.4 MB），含 **8 份 best.pt**——集成五份（f101n + aug / nodedup / e24 / seed7）、**plate41_tray2**（41 类）、cn116、**cn241_22_pre** + ensemble_calibration.json + 22 类版 domain_head.json 与各 run 的 calibration.json + **五套示例图**（含 `data/splits/tray/real_tray_4cells.jpg` 与 `data/splits/mixed` 的 17 张烘焙盘）；**不含**旧 cn241_21_pre、cn241_21、plate40 以及其它被否掉的历史 run。`scripts/start_demo.ps1 -NoEnsemble`（或 `FOODCLS_ENSEMBLE=0`）可退回单模型，此时包只需 f101n 一份。
-- git：最新提交见 `git log --oneline -1`（第三十轮：删除网页分享入口并同步报告/截图）← **ab34cfd**（第三十轮：删除网页分享入口、刷新 5 张演示截图与 PPT）← **0e7b21b**（第二十九轮：整帧置信守卫）← **1af59a6**（第二十八轮：`refine_with_region_parts` + `infer_mixed_regions` + 演示数字更新）← **6d1e5a0**（第二十七轮文档）← **fc1c5df**（第二十七轮：`启动网页演示.cmd` 一键冷启动 + 自动开浏览器；现场演示步骤同步）← **6ae28f7**（第二十六轮：Top-3 卡片 + 论文同步 + 新表 + 新图）← **57c2a8c**（第二十五轮文档）← **e227984**（第二十五轮：清单外守门代码）← **5ab2139**（第二十四轮：41 类头 + 分格托盘 + 文档）← **ad4981c**（第二十三轮：分格托盘 tray.py + 前端第五个标签 + tray 测试 + README）← **252ed91**（现场演示步骤 + 分镜第 5 节改指向它）← 更早见 git 历史
+- git：最新提交见 `git log --oneline -1`（第三十一轮：删除独立移动端工程与相关文档）← **4dbf70f**（第三十一轮：删除移动端工程与上手指南）← **ab34cfd**（第三十轮：删除网页分享入口、刷新 5 张演示截图与 PPT）← **0e7b21b**（第二十九轮：整帧置信守卫）← **1af59a6**（第二十八轮：`refine_with_region_parts` + `infer_mixed_regions` + 演示数字更新）← **6d1e5a0**（第二十七轮文档）← **fc1c5df**（第二十七轮：`启动网页演示.cmd` 一键冷启动 + 自动开浏览器；现场演示步骤同步）← **6ae28f7**（第二十六轮：Top-3 卡片 + 论文同步 + 新表 + 新图）← **57c2a8c**（第二十五轮文档）← **e227984**（第二十五轮：清单外守门代码）← **5ab2139**（第二十四轮：41 类头 + 分格托盘 + 文档）← **ad4981c**（第二十三轮：分格托盘 tray.py + 前端第五个标签 + tray 测试 + README）← **252ed91**（现场演示步骤 + 分镜第 5 节改指向它）← 更早见 git 历史
 - 论文：paper/main.pdf **9 页**（IEEE conference，要求 6–9 页），正文由 paper/sections/ 十个节文件经 paper/_assemble.py 拼成；**旧的 paper/_build_tex.py 已删除**（全文见 git 历史，别再手改 main.tex）。第二十六轮论文新增 §VI.F Mixed Plates and Trays（41 类、合并、守门、22 路/集成）并改写 Deployed Interface，demo_cn.png 重拍为三卡界面（图宽 0.60\columnwidth）；Negative Results/Discussion/Conclusion 精简保持 9 页。第十八轮加的 Figure 1（results/figures/cn_training_curves.png，两条 panel 分别是预训练增益与三项负结果）由 scripts/make_cn_training_figure.py 从 results/tables/<tag>.json 的 history 键现读现画；宽度锁死在 0.92\columnwidth，再宽一档就变 10 页。
 - 测试：python -m pytest tests -q → **169 passed, 1 warning**（约 11.5 s；test_mixed_plate.py 的 CellMergeTest 含四格合并与清单外守门，RegionRefinementTest 9 个用例覆盖区域复核与整帧置信守卫；同一套用例在电池降频时会慢十倍，慢的是机器不是用例）。分镜数字另有 scripts/check_demo_shots.py（需服务在跑，11 张 × 4 标签；区域复核后 10 号基线已更新为汉堡 99.5 + 薯条 74.4 / 770–1040 kcal，11 张全 match）。
 
@@ -106,5 +106,5 @@ Windows 上的食品识别 + 热量估算网页应用：FastAPI + PyTorch resnet
 
 - paper/：sections/ 十个节文件（00_preamble … 08_conclusion）+ _assemble.py 拼装 + numbers.tex 数字宏 + references.bib；main.tex 是产物。
 - README.md：§5.7.3 食堂 241 类预训练（现行）、§5.7.4 强增广 A/B（否）、§5.7.5 拒识后换标签、§5.7.6 类平衡/focal A/B（否 + 训练管线坑）、§5.7.7 网图筛选工具（ingest_web.py / fetch_web.py）、§5.7.8 20 道菜对外数字（623 张 95.7%）、§5.7.1/§5.7.2 第一版历史、§5.5.1 宽头换主干实验、§5.4.1 食物门控；§6.3 演示视频（3 分钟）。
-- docs/HISTORY.md：历轮完整记录（已到 §31 第二十八轮）（第一~第十二轮、被否方案、每轮数字）。
+- docs/HISTORY.md：历轮完整记录（已到 §34 第三十一轮）（第一~第十二轮、被否方案、每轮数字）。
 - docs/现场演示步骤.md：**不录屏、直接现场演示**用的 3 分钟手册（8 个拖拽动作 + 逐句口播 + 数字卡 + 翻车预案；数字全部对着活服务复核过）、docs/演示视频分镜.md（分镜表 + 口播稿 + 每镜头确切数字 + 录制清单）、docs/复现路径.md、docs/永久公网地址.md、NOTICE（数据许可）。
