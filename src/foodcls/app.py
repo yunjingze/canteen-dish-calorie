@@ -1552,11 +1552,10 @@ async def _require_token(request, call_next):
     return response
 
 
-#: Cross-origin use.  The mini-program (miniprogram/) calls the API from a
-#: different origin, and so does a page opened over a tunnel; both were blocked
-#: by the browser before this.  The default is *any* origin because the demo has
-#: no cookies to steal (the token, if set, is read from a query string or header).
-#: FOODCLS_ORIGINS=a,b narrows it.
+#: Cross-origin use.  A page opened over a tunnel calls the API from a
+#: different origin, which was blocked by the browser before this.  The default
+#: is *any* origin because the demo has no cookies to steal (the token, if set, is
+#: read from a query string or header).  FOODCLS_ORIGINS=a,b narrows it.
 _ORIGINS = [o.strip() for o in os.environ.get("FOODCLS_ORIGINS", "*").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,

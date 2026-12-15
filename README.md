@@ -38,8 +38,7 @@ food_project/
 │  ├─ app.py                # FastAPI 网页服务（含 manifest、sw.js）
 │  ├─ predict.py            # 命令行单图预测
 │  └─ static/               # 前端单页 index.html、PWA manifest、Service Worker、应用图标
-├─ miniprogram/             # 微信小程序版（导入微信开发者工具，改 config.js 的 BASE_URL）
-├─ docs/                    # 使用文档：永久公网地址.md、微信小程序上手指南.md、HISTORY.md（历轮完整记录归档）
+├─ docs/                    # 使用文档：永久公网地址.md、HISTORY.md（历轮完整记录归档）
 ├─ scripts/
 │  ├─ fetch_food101_hf.py   # 从 hf-mirror 下载 parquet 分片
 │  ├─ extract_food101_hf.py # 抽取 20 类（或 --all 抽全 101 类）到本地目录结构
@@ -826,7 +825,7 @@ $env:PYTHONPATH="E:\项目作业\.venv\Lib\site-packages"   # 见下面踩坑 �
 
 **⑧ 反馈回流有了脚本。** `scripts/build_feedback_split.py` 读 `data/splits/feedback/labels.csv`，按 `mode` 分到四个标签空间（single / cn / wide / mixed），把每行物化成 `<mode>/<class>/<编号>_<原名>.jpg` 并写 `results/tables/feedback_split.json`；mixed 行的正例是 `corrected` 去掉 `removed`，若整行只有划掉（`corrected` 为空）就回落到 `predicted` 去掉 `removed` 并标 `weak_positive`。现有的 2 条样例都能落库（mixed 1 / single 1）。`src/foodcls/train.py` 已有 `--extra-train` + `--extra-weight`，接上去就能把纠正样本混进训练；**默认不自动训练**（§6 的反馈闭环仍然是记一条算一条）。
 
-**⑨ 服务侧三件小事。** ① **HEIC**：装了 `pillow-heif` 并在 `read_image` 前注册 opener，iPhone 直出的 `.heic` 不再 400，`/api/health` 的 `heif` 字段可验；解析失败的文案统一成一句「无法解析这张图片，请换一张 JPG/PNG（/HEIC 照片）」。② **CORS**：加了 `CORSMiddleware`，默认放开（demo 无 cookie 可偷，token 走 query/header，小程序和隧道页面都从别的 origin 调），`FOODCLS_ORIGINS` 可收紧成白名单。③ **请求计数**：一个只统计 `/api/*` 的中间件把每个路径的 n / errors / 平均与最大耗时写进 `/api/health` 的 `requests` 块，单请求 > 3 s 或 5xx 打 WARNING——之前服务端一条日志都没有，出问题只能看 uvicorn 的访问行。
+**⑨ 服务侧三件小事。** ① **HEIC**：装了 `pillow-heif` 并在 `read_image` 前注册 opener，iPhone 直出的 `.heic` 不再 400，`/api/health` 的 `heif` 字段可验；解析失败的文案统一成一句「无法解析这张图片，请换一张 JPG/PNG（/HEIC 照片）」。② **CORS**：加了 `CORSMiddleware`，默认放开（demo 无 cookie 可偷，token 走 query/header，隧道页面等从别的 origin 调），`FOODCLS_ORIGINS` 可收紧成白名单。③ **请求计数**：一个只统计 `/api/*` 的中间件把每个路径的 n / errors / 平均与最大耗时写进 `/api/health` 的 `requests` 块，单请求 > 3 s 或 5xx 打 WARNING——之前服务端一条日志都没有，出问题只能看 uvicorn 的访问行。
 
 **⑩ 搭配先验 A/B（否）。** 见 5.3 末尾：同一套验证盘上每档阈值都领先（西 +1.4、食堂 +0.9），但逐类阈值不稳、演示托盘反而漏一样，净收益不到 1 pt，默认关闭。
 
@@ -962,7 +961,7 @@ powershell -ExecutionPolicy Bypass -File scripts/start_demo.ps1 -Open
    ```
    这是私有地址，仅同一局域网可达；公共 Wi-Fi 若开了"客户端隔离"则连不上，可用手机热点。
 
-2. **对方在自己电脑上跑（交作业/离线评审）**：运行 `scripts/package_demo.ps1` 生成 `dist/FoodDemo.zip`（330.1 MB / 292 项，含代码、单菜的五模型集成（5 份 `best.pt` + `results/tables/ensemble_calibration.json`，见 5.7.9 ①）、多标签 41 类 tray 头（20 西餐 + 20 食堂 + 米饭，`plate41_tray2`）、116 类、食堂 22 路（20 道 + 米饭 + 其它中餐）各一份 `best.pt` 与温度校准文件、单菜主干上的食物门控与包装头（`foodgate.json` / `packaging.json`）、食堂的域判别头 `results/tables/domain_head.json`、五套示例图（含 17 张混合盘与 1 张真实四格托盘）、启动脚本、小程序工程和 README.txt）。没有食堂权重时打包脚本会跳过它，页面自动少一个标签。对方解压后装 Python 3.10+，执行：
+2. **对方在自己电脑上跑（交作业/离线评审）**：运行 `scripts/package_demo.ps1` 生成 `dist/FoodDemo.zip`（330.3 MB / 280 项，含代码、单菜的五模型集成（5 份 `best.pt` + `results/tables/ensemble_calibration.json`，见 5.7.9 ①）、多标签 41 类 tray 头（20 西餐 + 20 食堂 + 米饭，`plate41_tray2`）、116 类、食堂 22 路（20 道 + 米饭 + 其它中餐）各一份 `best.pt` 与温度校准文件、单菜主干上的食物门控与包装头（`foodgate.json` / `packaging.json`）、食堂的域判别头 `results/tables/domain_head.json`、五套示例图（含 17 张混合盘与 1 张真实四格托盘）、启动脚本和 README.txt）。没有食堂权重时打包脚本会跳过它，页面自动少一个标签。对方解压后装 Python 3.10+，执行：
    ```powershell
    python -m venv .venv
    .venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -1001,21 +1000,7 @@ cd src
 
 手机上的页面是同一份单页应用：≤560 px 时自动变成单列、缩略图 3 列，"选择图片"会直接调起相机。页面还带了 PWA 的 `manifest.webmanifest` 与 `sw.js`：在 HTTPS 或 localhost 下可以在浏览器菜单里选"添加到主屏幕"，像 App 一样从桌面图标打开，静态外壳离线也可用（`/api` 请求永不缓存，识别永远走实时推理）。**注意**：局域网 http 地址下浏览器仍能打开并"加书签式图标"，但 PWA 安装提示要求 HTTPS，这是浏览器限制，不是页面没写。
 
-### 6.3 微信小程序版
-
-`miniprogram/` 是一个原生小程序工程（单页，单菜 / 混合餐盘两个 tab，份量、克数、整盘合计都有），用微信开发者工具"导入项目"选这个目录即可运行。它调用的是同一套接口：`/api/predict`、`/api/mixed/predict`、`/api/mixed/total`，所以识别结果与网页完全一致。**完整的上手指南**（装工具、导入、模拟器/真机、公网地址、发布与备案、报错对照表）见 [`docs/微信小程序上手指南.md`](docs/微信小程序上手指南.md)。
-
-使用前只改一个文件 `miniprogram/config.js`：
-
-```js
-module.exports = { BASE_URL: "http://192.168.1.23:8000" };
-```
-
-- **开发者工具里调试**：填电脑的局域网 IP，并在"详情 → 本地设置"勾选 **不校验合法域名**，直接就能跑。
-- **真机 / 发布**：小程序的 `wx.request`/`wx.uploadFile` 只允许 **HTTPS + 已备案域名**，所以需要一个公网 HTTPS 地址（自己的域名 + Named Tunnel，或云服务器），再到小程序后台把该域名加进 request 与 uploadFile 合法域名。局域网 http 地址在真机开发版里可以靠"不校验合法域名"临时用，但正式发布不行（详见上手指南第 10 节）。
-- 小程序不需要另建模型：后端仍是本项目的 FastAPI 服务，GPU/CPU 都在电脑上，手机只负责拍照和展示。
-
-### 6.4 演示视频（3 分钟）
+### 6.3 演示视频（3 分钟）
 
 课程要求 2–5 分钟的演示，展示模型在**未参与训练的新样本**上的效果。分镜表、口播稿、每个镜头的确切数字和录制前检查清单都在 [`docs/演示视频分镜.md`](docs/演示视频分镜.md)，这里只列要点：
 

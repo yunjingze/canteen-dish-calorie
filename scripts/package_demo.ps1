@@ -161,13 +161,6 @@ if (Test-Path $cnSamples) {
     Write-Host "bundled $k canteen sample images (20 dishes, other_cn bucket has no gallery)"
 }
 
-# the WeChat mini-program talks to the same FastAPI server
-$mp = Join-Path $root "miniprogram"
-if (Test-Path $mp) {
-    Copy-Item $mp (Join-Path $stage "miniprogram") -Recurse
-    Write-Host "bundled mini-program"
-}
-
 # a small sample gallery so the page is not empty on a fresh machine
 $src = Join-Path $root "data\splits\canteen"
 if (Test-Path $src) {
@@ -235,19 +228,16 @@ data\splits\mixed, and the 2x2 tray tab has its own sample in data\splits\tray.
    are references only and never change the range computed above.
 
 4. On a phone: open http://<this-pc-ip>:8000 from the same Wi-Fi, or use the
-   public tunnel link printed by step 6. "Add to home screen" gives an
+   public tunnel link printed by step 5. "Add to home screen" gives an
    app-like icon; taking a photo goes straight to the model.
-5. WeChat mini-program: import the miniprogram\ folder in WeChat DevTools and set
-   BASE_URL in miniprogram\config.js. It calls the same /api endpoints, so the
-   server above must be reachable (HTTPS + a filed domain for a real device).
-6. Share it over the internet (optional, no same-Wi-Fi needed):
+5. Share it over the internet (optional, no same-Wi-Fi needed):
      powershell -ExecutionPolicy Bypass -File start_public.ps1
    The script starts the server, downloads cloudflared.exe on first use (~50 MB)
    and prints a temporary https://xxx.trycloudflare.com link that opens from any
    network, including mobile data. The link changes every restart and has no
    login, so share it only with people you trust and Ctrl+C when done.
-7. Want a permanent, fixed URL instead of the temporary one? Open docs\
-   (two Chinese guides: permanent address, mini-program step by step). It covers
+6. Want a permanent, fixed URL instead of the temporary one? Open docs\
+   (a Chinese guide: permanent address). It covers
    three routes: Cloudflare named tunnel with your own domain, Tailscale Funnel,
    and a free ngrok static domain. Helpers: setup_cloudflare_tunnel.ps1 +
    start_permanent.ps1, start_funnel.ps1, start_ngrok.ps1.

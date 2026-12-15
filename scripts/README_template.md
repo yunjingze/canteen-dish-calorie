@@ -32,8 +32,7 @@ food_project/
 │  ├─ app.py                # FastAPI 网页服务（含 manifest、sw.js）
 │  ├─ predict.py            # 命令行单图预测
 │  └─ static/               # 前端单页 index.html、PWA manifest、Service Worker、应用图标
-├─ miniprogram/             # 微信小程序版（导入微信开发者工具，改 config.js 的 BASE_URL）
-├─ docs/                    # 使用文档：永久公网地址.md、微信小程序上手指南.md
+├─ docs/                    # 使用文档：永久公网地址.md
 ├─ scripts/
 │  ├─ fetch_food101_hf.py   # 从 hf-mirror 下载 parquet 分片
 │  ├─ extract_food101_hf.py # 抽取 20 类（或 --all 抽全 101 类）到本地目录结构
@@ -390,7 +389,7 @@ powershell -ExecutionPolicy Bypass -File scripts/start_demo.ps1 -Open
    ```
    这是私有地址，仅同一局域网可达；公共 Wi-Fi 若开了"客户端隔离"则连不上，可用手机热点。
 
-2. **对方在自己电脑上跑（交作业/离线评审）**：运行 `scripts/package_demo.ps1` 生成 `dist/FoodDemo.zip`（约 127 MB，含代码、单菜 / 多标签 / 116 类三份 `best.pt`、三套示例图、启动脚本、小程序工程和 README.txt）。对方解压后装 Python 3.10+，执行：
+2. **对方在自己电脑上跑（交作业/离线评审）**：运行 `scripts/package_demo.ps1` 生成 `dist/FoodDemo.zip`（约 127 MB，含代码、单菜 / 多标签 / 116 类三份 `best.pt`、三套示例图、启动脚本和 README.txt）。对方解压后装 Python 3.10+，执行：
    ```powershell
    python -m venv .venv
    .venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -428,20 +427,6 @@ cd src
 - 校园网隔离或移动数据：双击 `启动公网演示.cmd`（等价于 `powershell -ExecutionPolicy Bypass -File scripts\start_public.ps1 -Open`），窗口会打印临时 `https://xxx.trycloudflare.com` 地址，把它发到手机打开即可；**Cloudflare 快速隧道的公网地址每次重启都会变**，固定地址见 `docs/永久公网地址.md`。
 
 手机上的页面是同一份单页应用：≤560 px 时自动变成单列、缩略图 3 列，"选择图片"会直接调起相机。页面还带了 PWA 的 `manifest.webmanifest` 与 `sw.js`：在 HTTPS 或 localhost 下可以在浏览器菜单里选"添加到主屏幕"，像 App 一样从桌面图标打开，静态外壳离线也可用（`/api` 请求永不缓存，识别永远走实时推理）。**注意**：局域网 http 地址下浏览器仍能打开并"加书签式图标"，但 PWA 安装提示要求 HTTPS，这是浏览器限制，不是页面没写。
-
-### 6.3 微信小程序版
-
-`miniprogram/` 是一个原生小程序工程（单页，单菜 / 混合餐盘两个 tab，份量、克数、整盘合计都有），用微信开发者工具"导入项目"选这个目录即可运行。它调用的是同一套接口：`/api/predict`、`/api/mixed/predict`、`/api/mixed/total`，所以识别结果与网页完全一致。**完整的上手指南**（装工具、导入、模拟器/真机、公网地址、发布与备案、报错对照表）见 [`docs/微信小程序上手指南.md`](docs/微信小程序上手指南.md)。
-
-使用前只改一个文件 `miniprogram/config.js`：
-
-```js
-module.exports = { BASE_URL: "http://192.168.1.23:8000" };
-```
-
-- **开发者工具里调试**：填电脑的局域网 IP，并在"详情 → 本地设置"勾选 **不校验合法域名**，直接就能跑。
-- **真机 / 发布**：小程序的 `wx.request`/`wx.uploadFile` 只允许 **HTTPS + 已备案域名**，所以需要一个公网 HTTPS 地址（自己的域名 + Named Tunnel，或云服务器），再到小程序后台把该域名加进 request 与 uploadFile 合法域名。局域网 http 地址在真机开发版里可以靠"不校验合法域名"临时用，但正式发布不行（详见上手指南第 10 节）。
-- 小程序不需要另建模型：后端仍是本项目的 FastAPI 服务，GPU/CPU 都在电脑上，手机只负责拍照和展示。
 
 ## 7. 论文
 
