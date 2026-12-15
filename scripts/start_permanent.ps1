@@ -32,6 +32,7 @@ $cf     = Join-Path $root "tools\cloudflared.exe"
 $cfg    = Join-Path $root "tools\cloudflared_config.yml"
 $src    = Join-Path $root "src"
 $python = Join-Path (Split-Path -Parent $root) ".venv\Scripts\python.exe"
+$shareFile = Join-Path $root "dist\public_url.txt"
 
 function Test-Port([int]$p) {
     $client = New-Object System.Net.Sockets.TcpClient
@@ -67,8 +68,19 @@ Write-Host "==> 固定地址：https://$Hostname" -ForegroundColor Green
 Write-Host "    Ctrl+C 停止隧道（后端进程会继续运行）" -ForegroundColor DarkGray
 Write-Host ""
 
-& $cf tunnel --config $cfg --no-autoupdate run
-$code = $LASTEXITCODE
+$share = "https://$Hostname"
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $shareFile) | Out-Null
+[System.IO.File]::WriteAllText($shareFile, $share, (New-Object System.Text.UTF8Encoding($false)))
+try {
+    & $cf tunnel --config $cfg --no-autoupdate run
+    $code = $LASTEXITCODE
+} finally {
+    try {
+        if ((Test-Path $shareFile) -and ((Get-Content $shareFile -Raw).Trim().TrimEnd("/") -eq $share)) {
+            Remove-Item -Force $shareFile -ErrorAction SilentlyContinue
+        }
+    } catch { }
+}
 Write-Host ""
 Write-Host "隧道已退出（退出码 $code）。常见原因：凭据/配置不对、Cloudflare 上隧道被删。" -ForegroundColor Yellow
 Write-Host "排查：.\tools\cloudflared.exe tunnel list ; .\tools\cloudflared.exe tunnel --config tools\cloudflared_config.yml ingress validate" -ForegroundColor DarkGray

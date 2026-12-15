@@ -1454,24 +1454,34 @@ function renderBrands(){
 $("#brandPanel").addEventListener("toggle", (e) => { if(e.target.open) loadBrands(); });
 $("#brandSearch").addEventListener("input", () => { if(brandData) renderBrands(); });
 
-// QR hand-off to a phone on the same Wi-Fi, and the installable app shell.
+// QR hand-off: prefer the active public tunnel, else the LAN address, and
+// refresh when a tunnel starts/stops while the page stays open.
 (function(){
   const qr = document.getElementById("qrImg");
   if(!qr) return;
-  const loopback = ["127.0.0.1", "localhost", "::1", "[::1]"].includes(location.hostname);
-  // Opened on 127.0.0.1 the address bar is useless to a phone, so ask the
-  // server for the machine's LAN URL instead.
-  const target = loopback
-    ? fetch("/api/lan_urls", {cache: "no-store"})
-        .then((r) => r.ok ? r.json() : null)
-        .then((d) => (d && d.url) || location.origin + "/")
-        .catch(() => location.origin + "/")
-    : Promise.resolve(location.origin + "/");
-  target.then((url) => {
-    qr.src = "/api/qr.png?url=" + encodeURIComponent(url);
-    qr.alt = "扫码在手机上打开 " + url;
-    qr.title = url;
-  });
+  let last = "";
+  function refreshQr(){
+    fetch("/api/share_url", {cache: "no-store"})
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => {
+        const url = (d && d.url) || location.origin + "/";
+        if(url === last) return;
+        last = url;
+        qr.src = "/api/qr.png?url=" + encodeURIComponent(url);
+        qr.alt = "扫码在手机上打开 " + url;
+        qr.title = url;
+      })
+      .catch(() => {
+        if(last) return;
+        last = location.origin + "/";
+        qr.src = "/api/qr.png?url=" + encodeURIComponent(last);
+        qr.alt = "扫码在手机上打开 " + last;
+        qr.title = last;
+      });
+  }
+  refreshQr();
+  setInterval(refreshQr, 5000);
+  document.addEventListener("visibilitychange", () => { if(!document.hidden) refreshQr(); });
   if("serviceWorker" in navigator &&
      (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")){
     addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));

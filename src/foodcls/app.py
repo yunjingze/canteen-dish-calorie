@@ -93,6 +93,7 @@ from . import packaging
 from .utils import pick_device
 
 ROOT = Path(__file__).resolve().parents[2]
+PUBLIC_URL_FILE = ROOT / "dist" / "public_url.txt"
 #: The deployed 20-class backbone.  It is the Food-101N clean-label run, not the
 #: plain Food-101 one, because the food gate and the packaging head were fitted
 #: on its pooled features and lose most of their power on another backbone
@@ -1637,9 +1638,18 @@ def qr_png(url: str):
 @app.get("/api/lan_urls", include_in_schema=False)
 def lan_urls(request: Request):
     """LAN addresses a phone on the same Wi-Fi can open, for the header QR."""
-    port = request.url.port or (443 if request.url.scheme == "https" else 80)
+    port = request.url.port or int(os.environ.get("PORT", "8000"))
     urls = [u.rstrip("/") + "/" for u in _lan_urls(port)]
     return {"url": urls[0] if urls else None, "urls": urls}
+
+
+@app.get("/api/share_url", include_in_schema=False)
+def share_url(request: Request):
+    """Best phone address: an active public tunnel, else the LAN address."""
+    port = request.url.port or int(os.environ.get("PORT", "8000"))
+    lan = [u.rstrip("/") + "/" for u in _lan_urls(port)]
+    public = _public_url()
+    return {"url": public or (lan[0] if lan else None), "public": public, "lan": lan}
 
 
 @app.get("/api/brands")
@@ -2404,6 +2414,19 @@ def _route_ipv4() -> str | None:
             sock.close()
     except OSError:
         return None
+
+
+def _public_url() -> str | None:
+    """Public HTTPS address written by a running start_public/permanent script."""
+    raw = os.environ.get("FOODCLS_PUBLIC_URL", "").strip()
+    if not raw:
+        try:
+            raw = PUBLIC_URL_FILE.read_text(encoding="utf-8-sig").strip()
+        except OSError:
+            raw = ""
+    if raw.startswith(("http://", "https://")) and len(raw) <= 400:
+        return raw.rstrip("/") + "/"
+    return None
 
 
 def _lan_urls(port: int) -> list[str]:

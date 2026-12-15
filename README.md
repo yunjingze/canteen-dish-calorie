@@ -994,7 +994,7 @@ cd src
 
 ### 6.2 手机上用（二维码 / 添加到主屏幕）
 
-桌面版页头右上角有一个二维码，扫码即可打开当前地址（二维码由 `/api/qr.png` 用 segno 现场生成）：在 `127.0.0.1` 或 `localhost` 打开时，页面会自动请求 `/api/lan_urls`，把二维码生成为本机局域网地址（同 Wi-Fi 手机可直接扫码）；从局域网 IP 或公网地址打开时则使用浏览器当前地址栏的 origin。局域网地址只能同网扫，走公网隧道时用移动数据也能扫。要在投影上放大展示，启动时加 `-Qr`，会把二维码写到 `dist/phone_qr.png` 并自动打开：
+桌面版页头右上角有一个二维码，扫码即可打开当前地址（二维码由 `/api/qr.png` 用 segno 现场生成）：页面会请求 `/api/share_url`，有正在运行的公网隧道时优先编码公网地址（`scripts/start_public.ps1` / `start_permanent.ps1` / `start_funnel.ps1` / `start_ngrok.ps1` 会把公网地址写到 `dist/public_url.txt`，也可用环境变量 `FOODCLS_PUBLIC_URL`），没有隧道时回退到本机局域网地址（`/api/lan_urls`，同 Wi-Fi 手机可直接扫码）。页面每 5 秒检查一次，隧道启动或重启后二维码会自动换成新地址。一键公网版：双击 `启动公网演示.cmd`（等价于 `powershell -ExecutionPolicy Bypass -File scripts\start_public.ps1 -Open`）。**Cloudflare 快速隧道的公网地址每次重启都会变**；要固定地址见 `docs/永久公网地址.md`。要在投影上放大展示，启动时加 `-Qr`，会把二维码写到 `dist/phone_qr.png` 并自动打开：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/start_demo.ps1 -Qr

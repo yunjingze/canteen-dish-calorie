@@ -27,6 +27,7 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 $root  = Split-Path -Parent $PSScriptRoot
 $tools = Join-Path $root "tools"
 $ngrok = Join-Path $tools "ngrok.exe"
+$shareFile = Join-Path $root "dist/public_url.txt"
 
 function Test-Port([int]$p) {
     $client = New-Object System.Net.Sockets.TcpClient
@@ -67,5 +68,17 @@ Write-Host ("==> 固定地址：https://" + $Domain) -ForegroundColor Green
 Write-Host "    免费版限制：1 GB/月；浏览器首次访问有提示页（程序调用可加请求头 ngrok-skip-browser-warning: 1）" -ForegroundColor DarkGray
 Write-Host ""
 
-& $ngrok http $Port "--domain=$Domain" --log=stdout
-exit $LASTEXITCODE
+$share = "https://$Domain"
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $shareFile) | Out-Null
+[System.IO.File]::WriteAllText($shareFile, $share, (New-Object System.Text.UTF8Encoding($false)))
+try {
+    & $ngrok http $Port "--domain=$Domain" --log=stdout
+    $code = $LASTEXITCODE
+} finally {
+    try {
+        if ((Test-Path $shareFile) -and ((Get-Content $shareFile -Raw).Trim().TrimEnd("/") -eq $share)) {
+            Remove-Item -Force $shareFile -ErrorAction SilentlyContinue
+        }
+    } catch { }
+}
+exit $code
