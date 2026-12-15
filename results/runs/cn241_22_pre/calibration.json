@@ -1,0 +1,6 @@
+{
+ "temperature": 0.7745,
+ "n": 2302,
+ "val_ece_before": 0.071,
+ "val_ece_after": 0.022
+}
