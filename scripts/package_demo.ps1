@@ -234,8 +234,8 @@ data\splits\mixed, and the 2x2 tray tab has its own sample in data\splits\tray.
    below the results lists all 89 items with search and category filters. These
    are references only and never change the range computed above.
 
-4. On a phone: open http://<this-pc-ip>:8000 from the same Wi-Fi, or scan the QR
-   code shown at the top right of the page. "Add to home screen" gives an
+4. On a phone: open http://<this-pc-ip>:8000 from the same Wi-Fi, or use the
+   public tunnel link printed by step 6. "Add to home screen" gives an
    app-like icon; taking a photo goes straight to the model.
 5. WeChat mini-program: import the miniprogram\ folder in WeChat DevTools and set
    BASE_URL in miniprogram\config.js. It calls the same /api endpoints, so the

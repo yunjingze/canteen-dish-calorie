@@ -327,7 +327,7 @@ tx(s, 6.75, 5.68, 6.0, 0.6, [[('部署界面（食堂页）：top-3 后验 + 能
 ext_cards = [
   ('95.7%', '623 张网图外部集：接受 84.4%，接受后 96.8% —— 未见分布上不掉点', RGBColor(0xE9,0xF5,0xEA), GREEN, 1.42),
   ('88.5%', '392 张 16 道名菜（与菜单仅 1 类重叠）：接受 92.1%，仅作 sanity check', LIGHT2, PRIMARY, 1.42),
-  ('F1 54.5', '混合餐盘 40 类检测：如实保留失败案例（华夫饼/薯条混淆、牛排误检）', RGBColor(0xFD,0xF3,0xE7), ACCENT, 1.42),
+  ('F1 59.8', '混合餐盘 41 类检测：如实保留失败案例（真实照片与空盘仍有误检漏检）', RGBColor(0xFD,0xF3,0xE7), ACCENT, 1.42),
 ]
 y = 1.22
 for h, b, fill, lc, hh in ext_cards:
@@ -336,7 +336,7 @@ for h, b, fill, lc, hh in ext_cards:
     y += hh + 0.18
 dep = rect(s, 0.55, 5.96, 5.9, 0.82, fill=RGBColor(0xE8,0xF0,0xF7), line=PRIMARY, lw=1.1)
 card_text(dep, [[('部署：FastAPI + Web UI · 食堂 tab 68 ms/请求（单模型 tab 34 ms）', 11, False, DARK)],
-  [('五模型集成 · 部署头含米饭类（22 类）· HEIF 直读 · 一键打包 328 MB', 11, False, DARK)]])
+  [('五模型集成 · 部署头含米饭类（22 类）· HEIF 直读 · 一键打包 330 MB', 11, False, DARK)]])
 footnote(s, '路由延迟读自 results/tables/tab_route.json（实测均值）；外部集见 cn_web20.json / cn_external.json')
 notes(s, '【30 秒 · 2:22–2:52】外部集：六百二十三张网图，接受率八十四点四，接受之后准确率九十六点八——没见过的分布上不掉点。界面一页给出菜名、热量区间和门控判决，食堂 tab 单次请求六十八毫秒，支持 HEIF 直读。混合餐盘 F1 只有五十四点五，如实保留失败案例。')
 
@@ -358,19 +358,19 @@ tx(s, 7.55, 1.10, 5.25, 0.4, [('可复现性', 16, True, GREEN)])
 rep = rect(s, 7.55, 1.58, 5.25, 2.2, fill=RGBColor(0xE9,0xF5,0xEA), line=GREEN, lw=1.2)
 card_text(rep, [
   [('论文数字全部由脚本生成（numbers.tex）', 12, False, DARK)],
-  [('125 项自动化测试 · 数字分镜校验脚本', 12, False, DARK)],
-  [('一键打包 328 MB · 9 页 IEEE 版论文', 12, False, DARK)],
+  [('169 项自动化测试 · 数字分镜校验脚本', 12, False, DARK)],
+  [('一键打包 330 MB · 9 页 IEEE 版论文', 12, False, DARK)],
   [('全部代码 / 数据清单 / 文档入库并推送', 12, False, DARK)],
 ])
 tx(s, 7.55, 4.02, 5.25, 0.4, [('局限与下一步', 16, True, ACCENT)])
 nxt = rect(s, 7.55, 4.50, 5.25, 2.30, fill=RGBColor(0xFD,0xF3,0xE7), line=ACCENT, lw=1.2)
 card_text(nxt, [
   [('「其它中餐」桶召回仅 68.5% —— 最大单一误差源', 12, False, DARK)],
-  [('混合餐盘 F1 54.5 —— 多菜分割仍是短板', 12, False, DARK)],
+  [('混合餐盘 F1 59.8 —— 多菜分割仍是短板', 12, False, DARK)],
   [('热量是先验区间，非对照片的测量', 12, False, DARK)],
   [('下一步：份量的视觉估计 · 更强的开集头部', 12, True, ACCENT)],
 ])
-footnote(s, '全部数字可由 python scripts/make_paper_numbers.py 一键重算；125 项自动化测试通过')
+footnote(s, '全部数字可由 python scripts/make_paper_numbers.py 一键重算；169 项自动化测试通过')
 notes(s, '【18 秒 · 2:52–3:10】总结四点：受控的两阶段、与准确率同表报告的门控、如实的负结果、区间化的热量。局限是桶召回六十八点五、混合餐盘 F1 五十四点五、份量靠先验。汇报完毕，谢谢。')
 
 prs.save(OUT)

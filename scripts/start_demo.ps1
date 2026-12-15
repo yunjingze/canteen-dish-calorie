@@ -6,7 +6,6 @@
   Usage:
       powershell -ExecutionPolicy Bypass -File scripts\start_demo.ps1
       powershell -ExecutionPolicy Bypass -File scripts\start_demo.ps1 -Port 8080 -Open
-      powershell -ExecutionPolicy Bypass -File scripts\start_demo.ps1 -Qr   # 生成手机扫码图并打开
 #>
 param(
     [int]$Port = 8000,
@@ -16,7 +15,6 @@ param(
     [string]$WideCkpt = "results/runs/resnet18_food101_cn116/best.pt",
     [switch]$NoEnsemble,
     [switch]$Open,
-    [switch]$Qr,
     [switch]$NoFirewallCheck
 )
 
@@ -67,29 +65,6 @@ if (-not $NoFirewallCheck) {
         Write-Host "  If a phone cannot open the page, run once in an ADMIN PowerShell:" -ForegroundColor Yellow
         Write-Host "    New-NetFirewallRule -DisplayName 'FoodDemo $Port' -Direction Inbound -Protocol TCP -LocalPort $Port -Action Allow"
         Write-Host ""
-    }
-}
-
-if ($Qr) {
-    # A big scannable code for the projector; the desktop page also shows a small one.
-    $qrCode = @"
-import pathlib, socket, segno
-ips = [i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
-       if not i[4][0].startswith(("127.", "169.254."))]
-ip = ips[0] if ips else "127.0.0.1"
-url = f"http://{ip}:$Port"
-out = pathlib.Path(r"$root") / "dist" / "phone_qr.png"
-out.parent.mkdir(parents=True, exist_ok=True)
-segno.make(url, error="m").save(out, scale=9, border=3, dark="#1b2430", light="#ffffff")
-print(url)
-print(out)
-"@
-    $qrScript = Join-Path $env:TEMP "foodcls_qr.py"
-    Set-Content -Path $qrScript -Value $qrCode -Encoding UTF8
-    $lines = & $python $qrScript
-    if ($lines -and $lines.Count -ge 2) {
-        Write-Host "  Phone QR : $($lines[0])  ->  $($lines[1])" -ForegroundColor Cyan
-        Start-Process $lines[1]
     }
 }
 

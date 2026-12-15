@@ -4,11 +4,11 @@ setlocal
 cd /d "%~dp0"
 
 echo.
-echo   Canteen dish demo - public QR launcher
+echo   Canteen dish demo - public tunnel launcher
 echo   Folder: %CD%
 echo.
 echo   Starts the local server if needed, then a Cloudflare quick tunnel.
-echo   The page QR will point at the public URL.
+echo   The public URL is printed in this window.
 echo   The URL changes each time the tunnel restarts.
 echo   Keep this window open; press Ctrl+C to stop.
 echo.

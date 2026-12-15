@@ -27,7 +27,6 @@ param(
 $ErrorActionPreference = "Stop"
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 $root = Split-Path -Parent $PSScriptRoot
-$shareFile = Join-Path $root "dist/public_url.txt"
 
 function Test-Port([int]$p) {
     $client = New-Object System.Net.Sockets.TcpClient
@@ -51,7 +50,6 @@ $tsExe = if ($ts -is [string]) { $ts } else { $ts.Source }
 
 if ($Reset) {
     & $tsExe funnel reset
-    if (Test-Path $shareFile) { Remove-Item -Force $shareFile -ErrorAction SilentlyContinue }
     Write-Host "已关闭 Funnel。" -ForegroundColor Green
     exit 0
 }
@@ -71,8 +69,6 @@ $status = (& $tsExe funnel status 2>&1 | Out-String)
 Write-Host $status.Trim()
 if ($status -match 'https://[^\s]+') {
     $funnelUrl = $Matches[0]
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $shareFile) | Out-Null
-    [System.IO.File]::WriteAllText($shareFile, $funnelUrl, (New-Object System.Text.UTF8Encoding($false)))
     Write-Host ""
     Write-Host ("==> 固定地址：" + $funnelUrl) -ForegroundColor Green
     Write-Host "    关闭：powershell -ExecutionPolicy Bypass -File scripts\start_funnel.ps1 -Reset" -ForegroundColor DarkGray

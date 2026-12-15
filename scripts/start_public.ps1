@@ -26,7 +26,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$shareFile = Join-Path $root "dist/public_url.txt"
 $py = Join-Path $root ".venv/Scripts/python.exe"
 if (-not (Test-Path $py)) { $py = Join-Path (Split-Path -Parent $root) ".venv/Scripts/python.exe" }
 if (-not (Test-Path $py)) { throw "Python venv not found; see README section 2" }
@@ -81,9 +80,6 @@ try {
         if ($tunnel.HasExited) { break }
     }
     if (-not $public) { throw "tunnel did not report a public URL (see $log)" }
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $shareFile) | Out-Null
-    [System.IO.File]::WriteAllText($shareFile, $public, (New-Object System.Text.UTF8Encoding($false)))
-
     Write-Host ""
     Write-Host "  Public URL (works on any network, no same-Wi-Fi needed):" -ForegroundColor Green
     Write-Host "    $public" -ForegroundColor Green
@@ -91,7 +87,6 @@ try {
     Write-Host "  Share it, or open it on a phone and choose 'Add to Home Screen'." -ForegroundColor Gray
     Write-Host "  The link is temporary: it changes each time this script restarts." -ForegroundColor Yellow
     Write-Host "  Anyone with the link can use the demo (no login). Press Ctrl+C to stop." -ForegroundColor Yellow
-    Write-Host "  The page QR now points at this public URL (it also refreshes every 5 s)." -ForegroundColor Green
     Write-Host ""
     if ($Open) { Start-Process "http://127.0.0.1:$Port" }
 
@@ -99,10 +94,5 @@ try {
 } finally {
     if ($tunnel -and -not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force }
     if ($serverProc -and -not $serverProc.HasExited) { Stop-Process -Id $serverProc.Id -Force }
-    try {
-        if ((Test-Path $shareFile) -and ((Get-Content $shareFile -Raw).Trim() -eq $public)) {
-            Remove-Item -Force $shareFile -ErrorAction SilentlyContinue
-        }
-    } catch { }
     Remove-Item -Force $log, ($log + ".out") -ErrorAction SilentlyContinue
 }

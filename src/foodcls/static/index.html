@@ -32,11 +32,6 @@
   .hdr-right{margin-left:auto;display:flex;align-items:center;gap:14px}
   .badge{background:#eef4ff;color:#2f6df6;border:1px solid #d8e4ff;
          padding:6px 12px;border-radius:999px;font-size:12px}
-  .qr-mini{display:flex;align-items:center;gap:9px;background:#fff;border:1px solid var(--line);
-           border-radius:14px;padding:7px 12px 7px 8px;box-shadow:0 6px 18px rgba(31,45,70,.06)}
-  .qr-mini img{width:56px;height:56px;border-radius:8px;display:block;background:#fff}
-  .qr-mini b{display:block;font-size:12px;color:var(--ink)}
-  .qr-mini span{display:block;font-size:11px;color:var(--muted);line-height:1.5;margin-top:2px}
   main{display:grid;grid-template-columns:1.05fr 1fr;gap:22px;padding:18px 48px 30px;max-width:1320px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;
         box-shadow:0 10px 30px rgba(31,45,70,.06)}
@@ -183,7 +178,6 @@
     .thumbs{grid-template-columns:repeat(4,1fr)}
     #drop{height:300px}
     footer{padding:0 18px 26px}
-    .qr-mini{display:none}
   }
   @media (max-width: 560px){
     header{padding:16px 14px 4px}
@@ -212,10 +206,6 @@
     </div>
     <div class="hdr-right">
       <div class="badge" id="archBadge">ResNet18</div>
-      <div class="qr-mini">
-        <img id="qrImg" alt="扫码在手机上打开" />
-        <div><b>手机扫码打开</b><span>也可把网址分享给他人<br />打开后可选“添加到主屏幕”</span></div>
-      </div>
     </div>
   </div>
 </header>
@@ -1454,39 +1444,11 @@ function renderBrands(){
 $("#brandPanel").addEventListener("toggle", (e) => { if(e.target.open) loadBrands(); });
 $("#brandSearch").addEventListener("input", () => { if(brandData) renderBrands(); });
 
-// QR hand-off: prefer the active public tunnel, else the LAN address, and
-// refresh when a tunnel starts/stops while the page stays open.
-(function(){
-  const qr = document.getElementById("qrImg");
-  if(!qr) return;
-  let last = "";
-  function refreshQr(){
-    fetch("/api/share_url", {cache: "no-store"})
-      .then((r) => r.ok ? r.json() : null)
-      .then((d) => {
-        const url = (d && d.url) || location.origin + "/";
-        if(url === last) return;
-        last = url;
-        qr.src = "/api/qr.png?url=" + encodeURIComponent(url);
-        qr.alt = "扫码在手机上打开 " + url;
-        qr.title = url;
-      })
-      .catch(() => {
-        if(last) return;
-        last = location.origin + "/";
-        qr.src = "/api/qr.png?url=" + encodeURIComponent(last);
-        qr.alt = "扫码在手机上打开 " + last;
-        qr.title = last;
-      });
-  }
-  refreshQr();
-  setInterval(refreshQr, 5000);
-  document.addEventListener("visibilitychange", () => { if(!document.hidden) refreshQr(); });
-  if("serviceWorker" in navigator &&
-     (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")){
-    addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
-  }
-})();
+// Register the service worker so the page can be installed on a phone.
+if ("serviceWorker" in navigator &&
+   (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")){
+  addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}
 </script>
 </body>
 </html>

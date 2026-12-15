@@ -29,7 +29,7 @@ food_project/
 │  ├─ models.py             # 三种网络 + 三种微调策略
 │  ├─ train.py              # 训练/评估入口（AMP、AdamW、余弦退火、按 val Macro-F1 存最优）
 │  ├─ utils.py              # 指标、ECE、Params、THOP MACs、延迟测量
-│  ├─ app.py                # FastAPI 网页服务（含 /api/qr.png、manifest、sw.js）
+│  ├─ app.py                # FastAPI 网页服务（含 manifest、sw.js）
 │  ├─ predict.py            # 命令行单图预测
 │  └─ static/               # 前端单页 index.html、PWA manifest、Service Worker、应用图标
 ├─ miniprogram/             # 微信小程序版（导入微信开发者工具，改 config.js 的 BASE_URL）
@@ -60,7 +60,7 @@ food_project/
 │  ├─ eval_tta.py           # 测试时增强（翻转/五裁剪/多尺度）与代理域重抽（种子 7）
 │  ├─ finalize_wide.py      # 单次遍历 test 重算单视角/TTA/ECE，写回 results.json
 │  ├─ make_wide_figure.py   # 画 20 类 vs 116 类在同一评分下的对比图
-│  ├─ start_demo.ps1        # 一键启动网页（监听 0.0.0.0，打印局域网地址，-Qr 出扫码图）
+│  ├─ start_demo.ps1        # 一键启动网页（监听 0.0.0.0，打印局域网地址）
 │  ├─ start_public.ps1      # 公网临时链接（Cloudflare 快速隧道，任何网络都能打开）
 │  ├─ setup_cloudflare_tunnel.ps1 # 固定地址：创建 Cloudflare 命名隧道并绑定自己的域名
 │  ├─ start_permanent.ps1    # 固定地址：启动后端 + 命名隧道（配合上一个脚本）
@@ -170,7 +170,7 @@ cd src
 
 <!--LATENCY-->
 
-图表位于 `results/figures/`：训练曲线、对比柱状图、测试集与代理域混淆矩阵、Top-3 预测样例、Grad-CAM、可靠性图（校准）、复杂度对比、混合餐盘阈值曲线（`mixed_threshold.png`）、开集门控分布（`openset_gate.png`）与网页截图（`demo_ui.png`、`demo_mixed_preview.png`、`demo_out_of_scope.png`、`demo_wide.png`、`demo_public.png`、`demo_public_qr.png`、品牌热量面板 `demo_brand.png`），以及 116 类扩展的缩放对比（`wide_scale.png`）。
+图表位于 `results/figures/`：训练曲线、对比柱状图、测试集与代理域混淆矩阵、Top-3 预测样例、Grad-CAM、可靠性图（校准）、复杂度对比、混合餐盘阈值曲线（`mixed_threshold.png`）、开集门控分布（`openset_gate.png`）与五个页面的网页截图（`01_single_caesar_salad.png`、`02_mixed_fries_wings.png`、`03_tray_4cells.png`、`04_wide_dongpo_pork.png`、`05_canteen_top3.png`），以及 116 类扩展的缩放对比（`wide_scale.png`）。
 
 ### 5.1 置信度校准（温度缩放）
 
@@ -420,13 +420,12 @@ cd src
 ..\.venv\Scripts\python.exe -m foodcls.predict ..\data\splits\canteen\fried_rice\<文件名>.jpg
 ```
 
-### 6.2 手机上用（二维码 / 添加到主屏幕）
+### 6.2 手机上用（添加到主屏幕）
 
-桌面版页头右上角有一个二维码，扫码即可打开当前地址（二维码由 `/api/qr.png` 用 segno 现场生成）：页面会请求 `/api/share_url`，有正在运行的公网隧道时优先编码公网地址（`scripts/start_public.ps1` / `start_permanent.ps1` / `start_funnel.ps1` / `start_ngrok.ps1` 会把公网地址写到 `dist/public_url.txt`，也可用环境变量 `FOODCLS_PUBLIC_URL`），没有隧道时回退到本机局域网地址（`/api/lan_urls`，同 Wi-Fi 手机可直接扫码）。页面每 5 秒检查一次，隧道启动或重启后二维码会自动换成新地址。一键公网版：双击 `启动公网演示.cmd`（等价于 `powershell -ExecutionPolicy Bypass -File scripts\start_public.ps1 -Open`）。**Cloudflare 快速隧道的公网地址每次重启都会变**；要固定地址见 `docs/永久公网地址.md`。要在投影上放大展示，启动时加 `-Qr`，会把二维码写到 `dist/phone_qr.png` 并自动打开：
+需要手机访问时，直接在手机浏览器输入服务窗口打印的地址：
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/start_demo.ps1 -Qr
-```
+- 同一 Wi-Fi：`Same Wi-Fi -> http://<本机局域网IP>:8000`（后端绑定 `0.0.0.0`，启动时会打印）。
+- 校园网隔离或移动数据：双击 `启动公网演示.cmd`（等价于 `powershell -ExecutionPolicy Bypass -File scripts\start_public.ps1 -Open`），窗口会打印临时 `https://xxx.trycloudflare.com` 地址，把它发到手机打开即可；**Cloudflare 快速隧道的公网地址每次重启都会变**，固定地址见 `docs/永久公网地址.md`。
 
 手机上的页面是同一份单页应用：≤560 px 时自动变成单列、缩略图 3 列，"选择图片"会直接调起相机。页面还带了 PWA 的 `manifest.webmanifest` 与 `sw.js`：在 HTTPS 或 localhost 下可以在浏览器菜单里选"添加到主屏幕"，像 App 一样从桌面图标打开，静态外壳离线也可用（`/api` 请求永不缓存，识别永远走实时推理）。**注意**：局域网 http 地址下浏览器仍能打开并"加书签式图标"，但 PWA 安装提示要求 HTTPS，这是浏览器限制，不是页面没写。
 
