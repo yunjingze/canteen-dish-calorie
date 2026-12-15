@@ -422,7 +422,7 @@ cd src
 
 ### 6.2 手机上用（二维码 / 添加到主屏幕）
 
-桌面版页头右上角有一个二维码，扫码即可打开当前地址（二维码由 `/api/qr.png` 用 segno 现场生成，内容就是浏览器当前地址栏的 origin）：局域网地址只能同网扫，走公网隧道时用移动数据也能扫。要在投影上放大展示，启动时加 `-Qr`，会把二维码写到 `dist/phone_qr.png` 并自动打开：
+桌面版页头右上角有一个二维码，扫码即可打开当前地址（二维码由 `/api/qr.png` 用 segno 现场生成）：在 `127.0.0.1` 或 `localhost` 打开时，页面会自动请求 `/api/lan_urls`，把二维码生成为本机局域网地址（同 Wi-Fi 手机可直接扫码）；从局域网 IP 或公网地址打开时则使用浏览器当前地址栏的 origin。局域网地址只能同网扫，走公网隧道时用移动数据也能扫。要在投影上放大展示，启动时加 `-Qr`，会把二维码写到 `dist/phone_qr.png` 并自动打开：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/start_demo.ps1 -Qr

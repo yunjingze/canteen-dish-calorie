@@ -17,7 +17,7 @@ from typing import Dict, List, Optional
 import numpy as np
 import torch
 import uvicorn
-from fastapi import FastAPI, File, Form, Response, UploadFile
+from fastapi import FastAPI, File, Form, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -1634,6 +1634,14 @@ def qr_png(url: str):
         return JSONResponse({"error": "请先安装 segno：pip install segno"}, status_code=503)
 
 
+@app.get("/api/lan_urls", include_in_schema=False)
+def lan_urls(request: Request):
+    """LAN addresses a phone on the same Wi-Fi can open, for the header QR."""
+    port = request.url.port or (443 if request.url.scheme == "https" else 80)
+    urls = [u.rstrip("/") + "/" for u in _lan_urls(port)]
+    return {"url": urls[0] if urls else None, "urls": urls}
+
+
 @app.get("/api/brands")
 def brand_menu():
     """Official chain-menu nutrition, for the brand reference panel."""
@@ -2382,19 +2390,51 @@ def health():
     }
 
 
+def _route_ipv4() -> str | None:
+    """IPv4 address of the default route (the real Wi-Fi/Ethernet adapter)."""
+    import socket
+
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            # A UDP connect only picks the route; no packet is sent.
+            sock.connect(("10.255.255.255", 1))
+            return sock.getsockname()[0]
+        finally:
+            sock.close()
+    except OSError:
+        return None
+
+
 def _lan_urls(port: int) -> list[str]:
     """Every non-loopback IPv4 address that a phone on the same Wi-Fi can reach."""
     import socket
 
-    urls = []
+    ips: list[str] = []
+
+    def add(ip: str) -> None:
+        if not ip or ip.startswith(("127.", "169.254.")):
+            return
+        # 198.18.0.0/15 is the benchmark/fake-ip range used by proxy TUNs,
+        # not a LAN address a phone can reach.
+        parts = ip.split(".")
+        if len(parts) == 4:
+            try:
+                first, second = int(parts[0]), int(parts[1])
+            except ValueError:
+                return
+            if first == 198 and second in (18, 19):
+                return
+        if ip not in ips:
+            ips.append(ip)
+
+    add(_route_ipv4() or "")
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            ip = info[4][0]
-            if not ip.startswith(("127.", "169.254.")) and f"http://{ip}:{port}" not in urls:
-                urls.append(f"http://{ip}:{port}")
+            add(info[4][0])
     except OSError:
         pass
-    return urls
+    return [f"http://{ip}:{port}" for ip in ips]
 
 
 if __name__ == "__main__":
