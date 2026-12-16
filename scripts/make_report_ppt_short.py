@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Build a concise 4-slide project report deck (docs/项目汇报PPT.pptx, 16:9).
 
-Structure: cover -> core mechanism -> results + confusion matrix -> reproducibility.
+Structure: cover -> core mechanism -> results + confusion matrix -> web examples.
 Speaker notes carry a five-minute plan including the live demo.
 """
 import os, math
@@ -124,22 +124,23 @@ def new(): return prs.slides.add_slide(BLANK)
 s = new()
 rect(s, 0, 0, 13.333, 0.14, fill=ACCENT, shape=MSO_SHAPE.RECTANGLE)
 rect(s, 0, 7.36, 13.333, 0.14, fill=PRIMARY, shape=MSO_SHAPE.RECTANGLE)
-tx(s, 0.9, 1.0, 11.6, 0.9, [('校园食堂菜品识别与热量区间估算', 38, True, PRIMARY)])
-tx(s, 0.92, 1.98, 11.6, 0.5, [('核心运行机制 · 核心结果 · 可复现性', 20, False, GRAY)])
-tx(s, 0.92, 2.62, 11.6, 0.45, [('输入一张菜品照片：Top-3 菜名与热量区间；不确定时拒识。', 14, False, RGBColor(0x8A,0x93,0x9E))])
-rect(s, 0.92, 3.25, 1.6, 0.045, fill=ACCENT, shape=MSO_SHAPE.RECTANGLE)
+tx(s, 0.9, 1.05, 11.6, 0.9, [('校园食堂菜品识别与热量区间估算', 38, True, PRIMARY)])
+tx(s, 0.92, 2.02, 11.6, 0.5, [('基于单张菜品图像的识别、开放集判定与热量区间估计', 19, False, GRAY)])
+tx(s, 0.92, 2.62, 11.6, 0.4, [('ResNet18 · 多标签检测 · 开放集识别 · 本地部署', 12.5, False, RGBColor(0x8A,0x93,0x9E))])
+rect(s, 0.92, 3.22, 1.6, 0.045, fill=ACCENT, shape=MSO_SHAPE.RECTANGLE)
 stats = [
-    ('5 个入口', '单菜 / 食堂 / 混合盘 / 托盘 / 116 类', '同一骨干，按场景切换分类或检测头'),
-    ('169 项', '自动化测试全部通过', '核心指标可由脚本重算'),
-    ('1 键启动', '双击 启动网页演示.cmd', '本地运行，约 60 秒打开网页'),
+    ('5 个入口', '单菜 / 食堂 / 混合盘 / 托盘 / 116 类', '统一服务入口'),
+    ('94.4%', '西餐单菜集成测试准确率', '六视图 + 5 模型 + 温度校准'),
+    ('79.8%', '食堂 21 类 Top-1', 'Top-5 98.1% · 3,858 张测试'),
+    ('59.8', '混合盘 plate-F1', '41 类多标签检测 + 后处理'),
 ]
 for i, (big, lab, sub) in enumerate(stats):
-    x = 0.92 + i * 3.95
-    c = rect(s, x, 3.70, 3.78, 1.72, fill=LIGHT, line_color=LINE)
-    card(c, [[(big, 22, True, PRIMARY)], [(lab, 12.5, True, DARK)], [(sub, 10.5, False, GRAY)]])
+    x = 0.92 + i * 2.98
+    c = rect(s, x, 3.68, 2.78, 1.66, fill=LIGHT, line_color=LINE)
+    card(c, [[(big, 21, True, PRIMARY)], [(lab, 12, True, DARK)], [(sub, 10, False, GRAY)]])
 tx(s, 0.92, 5.95, 11.6, 0.4, [('汇报人：李昕泽 · 202400390048', 14, True, DARK)])
 tx(s, 0.92, 6.44, 11.6, 0.4, [('山东大学人工智能学院 · 人工智能专业　|　神经网络与深度学习课程大作业　|　2026 年 12 月', 12, False, GRAY)])
-notes(s, '【约 20 秒】各位老师好，我是李昕泽。本汇报只讲三件事：第一，系统如何从一张照片得到菜名与热量区间；第二，核心结果；第三，如何一键运行和复现。讲完后我会切到网页做约两分钟的实机演示。')
+notes(s, '【约 20 秒】各位老师好，我是李昕泽。本课题围绕校园食堂菜品识别与热量区间估计展开：输入单张菜品图像，系统输出菜名、Top-3 候选及热量区间，并对不在菜单内的样本进行拒识。下面按核心运行机制、核心结果与网页运行实例三部分进行汇报，之后进行实机演示。')
 
 # ================= S2 core mechanism =================
 
@@ -222,41 +223,23 @@ tx(s, 9.48, 6.22, 3.20, 0.26, [('行为真实菜，列为预测菜；颜色越�
 tx(s, 0.55, 6.52, 12.25, 0.35, [('复杂度：ResNet18 11.19 M 参数 / 1.82 G MACs（224×224）；单帧推理 GPU 约 3.7 ms、CPU 约 17 ms。开放集门控代价：域内覆盖 −1.2 pt；未见中餐接受率 23.3%→16.1%，非食物 15.1%→5.2%。', 8.8, False, GRAY)], space_after=0)
 notes(s, '【约 60 秒】结果分两部分。四组主对比均为同一评测集上的项目内部基线 vs 改进：单菜 20 类由单模型单视图的 90.5% 提升到 5 模型集成与六视图的 94.4%；食堂 21 类由无中文预训练 75.4% 提升到 CNFOOD-241 预训练 79.8%；混合盘 plate-F1 由旧 40 类头 54.5% 提升到新 41 类头 59.8%；3–4 样托盘 F1 由 39.1% 提升到 58.8%；加入四格合并后托盘整盘正确率由 6.5% 提升到 15.0%。右侧混淆矩阵看三件事：主要类别在对角线上（土豆丝 98%、地三鲜 97%）；错误集中在相近肉菜互混；其他中餐桶召回约 68%，是最大误差来源。底部是复杂度与拒识代价，完整结果与失败案例都保存在结果表和论文中。')
 
-# ================= S4 reproducibility =================
+# ================= S7 examples =================
 
-s = new(); band(s, 'REPRODUCIBILITY', '03 · 可复现性：一键运行与验证', 4)
-steps4 = [
-    ('① 打开项目', ['E:/项目作业/food_project', '（或课程提交包中的 02_code）']),
-    ('② 一键启动', ['双击 启动网页演示.cmd', '约 60 秒后自动打开', 'http://127.0.0.1:8000']),
-    ('③ 拖图验证', ['data/external/demo_upload', '（提交包：04_demo/test_images）']),
+s = new(); band(s, 'EXAMPLES', '03 · 网页端运行实例', 4)
+shots = [
+    ('05_canteen_top3.png', '食堂 21 类：Top-3 与热量区间', '酸辣土豆丝 99.0%，150–210 kcal；低概率候选标注“仅作参考”。'),
+    ('02_mixed_fries_wings.png', '混合餐盘：多标签识别', '薯条 99.3%、鸡翅 73.7%；整盘 630–840 kcal。'),
+    ('03_tray_4cells.png', '分格托盘：逐格识别', '米饭 94.8% / 农家小炒肉 79.3% / 西红柿鸡蛋 76.8% / 包子 53.9%；整盘 920–1330 kcal。'),
 ]
-for i, (title, body) in enumerate(steps4):
-    x = 0.55 + i * 4.25
-    c = rect(s, x, 1.08, 3.72, 1.15, fill=LIGHT, line_color=LINE)
-    card(c, [[(title, 12.5, True, PRIMARY)]] + [([('', 9.5, False, DARK)][0:0] + [(t, 9.5, False, DARK)]) for t in body], pad=0.10)
-for x in (4.35, 8.60):
-    rect(s, x, 1.48, 0.36, 0.34, fill=ACCENT, shape=MSO_SHAPE.RIGHT_ARROW)
-c = rect(s, 0.55, 2.45, 6.00, 3.60, fill=LIGHT2, line_color=LINE)
-card(c, [[('运行条件（已满足）', 13, True, PRIMARY)],
-          [('• ', 10.3, True, PRIMARY), ('权重随包：8 个 best.pt（5 个单菜集成成员 + 41 类混合盘头 + 食堂 22 路头 + 116 类宽头）及门控/校准 JSON。', 10.0, False, DARK)],
-          [('• ', 10.3, True, PRIMARY), ('离线本地：FastAPI + 本地网页，无需联网或外网账号；GPU/CPU 均可推理。', 10.0, False, DARK)],
-          [('• ', 10.3, True, PRIMARY), ('环境：Python 3.13 + requirements.txt；演示机已配置 .venv，换机按 02_code/README.md 配置。', 10.0, False, DARK)],
-          [('• ', 10.3, True, PRIMARY), ('演示素材：data/external/demo_upload 中已准备 11 张测试图。', 10.0, False, DARK)],
-          [('• ', 10.3, True, PRIMARY), ('提交包结构：01_paper（论文 PDF）/ 02_code（源码+权重+启动器）/ 03_results（115 张结果表 + 18 张图）/ 04_demo（截图+演示步骤+测试图）。', 10.0, False, DARK)]], anchor=MSO_ANCHOR.TOP, pad=0.15)
-c = rect(s, 6.75, 2.45, 6.03, 3.60, fill=LIGHT2, line_color=LINE)
-tx(s, 6.95, 2.62, 5.65, 0.34, [('验证结果（可复现性证据）', 13, True, PRIMARY)])
-rows = [
-    ['检查命令（在项目根目录）', '预期结果'],
-    ['pytest tests -q', '169 passed'],
-    ['python scripts/check_demo_shots.py', 'all 11 shots match'],
-    ['curl.exe -s http://127.0.0.1:8000/api/health', 'ok: true'],
-    ['python scripts/make_paper_numbers.py', '重算 paper/numbers.tex'],
-]
-table(s, 6.95, 3.06, 5.63, rows, [3.35, 2.28], row_h=0.40, font_size=8.8, header_size=9.2)
-tx(s, 6.95, 5.22, 5.63, 0.60, [('说明：以上验证在项目 .venv 中实测通过；check_demo_shots 需网页服务运行；测试与重算脚本不依赖 GPU。', 8.8, False, GRAY)])
-c = rect(s, 0.55, 6.20, 12.25, 0.66, fill=LIGHT, line_color=LINE)
-card(c, [[('复现路径：', 9.8, True, PRIMARY), ('数据准备（02_code README §3）→ 训练/评估（scripts/）→ 论文数字（make_paper_numbers.py）→ 演示（启动网页演示.cmd）。原始数据集不随包（约 50 GB）；权重、评测表格、图表与演示截图随包提供。', 9.2, False, DARK)]], anchor=MSO_ANCHOR.MIDDLE, pad=0.10)
-notes(s, '【约 35 秒，然后切到浏览器实机演示】这一页说明如何运行和复现：在项目目录双击启动网页演示.cmd，等约 60 秒会自动打开本地页面；权重与校准文件已经随包，不需要重新训练，也不需要联网。右侧是我实际跑过的验证：169 项测试通过，11 张演示图的数字校验全部匹配，服务健康检查正常，论文数字也能由脚本重算。这三步已经在后台准备好，下面切到浏览器做实机演示。')
+for i, (fn, cap, desc) in enumerate(shots):
+    x = 0.55 + i * 4.16
+    p = picture(s, fn, x + 0.06, 1.15, 3.82)
+    tx(s, x, 4.65, 3.95, 0.38, [(cap, 13, True, PRIMARY)], space_after=0)
+    tx(s, x, 5.02, 3.95, 0.72, [(desc, 10.5, False, DARK)], space_after=0, line_gap=1.08)
+c = rect(s, 0.55, 5.92, 12.23, 0.86, fill=LIGHT, line_color=LINE)
+card(c, [[('开放集拒识示例', 11.5, True, ACCENT), ('：清单外麻婆豆腐在食堂模式下被拒识（域概率约 85% < 90% 阈值）。', 10.5, False, DARK)], [('说明', 11.5, True, PRIMARY), ('：截图为本地部署的实际运行结果；混合盘与托盘仍存在漏检/误检（plate-F1 59.8）。', 10.5, False, DARK)]], pad=0.10)
+notes(s, '【约 35 秒，随后切到实机演示】以上为网页端实际运行示例：食堂模式下输出 Top-3 与热量区间，低概率候选标注为“仅作参考”；混合餐盘识别薯条与鸡翅并给出整盘热量估计；分格托盘对四个格位逐格识别并累加各格区间。对于清单外的麻婆豆腐，食堂模式予以拒识，避免输出错误类别。截图来自本地部署的实际运行结果；下面切换至实机进行演示。')
+
 
 prs.save(OUT)
 print('saved', OUT, os.path.getsize(OUT), 'bytes', len(prs.slides), 'slides')
